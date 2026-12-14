@@ -1,0 +1,3505 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Taman Penjaga: Fusion Defense</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        /* Reset & base layout rules */
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: manipulation;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            min-height: 100vh;
+            overflow: hidden;
+            background: radial-gradient(circle at center, #0f172a 0%, #020617 100%);
+            color: #f8fafc;
+            font-family: 'Inter', sans-serif;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        h1, h2, h3, .game-font {
+            font-family: 'Fredoka', sans-serif;
+        }
+
+        /* Main responsive application shell */
+        #app-shell {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            max-width: 1120px;
+            max-height: 700px;
+            background: #0b1120;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            padding-left: env(safe-area-inset-left, 0px);
+            padding-right: env(safe-area-inset-right, 0px);
+            box-shadow: 0 25px 75px rgba(0, 0, 0, 0.92), 0 0 40px rgba(16, 185, 129, 0.22);
+            transition: transform 0.2s ease;
+        }
+
+        /* Automatic 90-degree landscape rotation when opened vertically on mobile */
+        body.force-landscape #app-shell {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            width: 100vh;
+            height: 100vw;
+            max-width: none;
+            max-height: none;
+            border-radius: 0;
+            border: none;
+            transform: translate(-50%, -50%) rotate(90deg);
+            transform-origin: center center;
+        }
+
+        @media (min-width: 960px) and (min-height: 560px) {
+            body:not(.force-landscape) #app-shell {
+                width: 96vw;
+                height: 94vh;
+                border-radius: 24px;
+                border: 2px solid rgba(52, 211, 153, 0.35);
+            }
+        }
+
+        @media (max-height: 460px), (max-width: 920px) and (orientation: landscape) {
+            #app-shell {
+                width: 100%;
+                height: 100%;
+                max-width: none;
+                max-height: none;
+                border-radius: 0;
+                border: none;
+            }
+        }
+
+        /* Seed & tool cards */
+        .seed-card {
+            position: relative;
+            background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+            border: 2px solid #334155;
+            border-radius: 12px;
+            transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+            cursor: pointer;
+            overflow: hidden;
+            flex-shrink: 0;
+        }
+
+        .seed-card:hover:not(.disabled) {
+            transform: translateY(-2px);
+            border-color: #34d399;
+        }
+
+        .seed-card.selected {
+            border-color: #facc15;
+            box-shadow: 0 0 18px rgba(250, 204, 21, 0.7);
+            transform: translateY(-2px) scale(1.03);
+            background: linear-gradient(180deg, #292524 0%, #1c1917 100%);
+        }
+
+        .seed-card.disabled {
+            opacity: 0.48;
+            cursor: not-allowed;
+        }
+
+        .cooldown-mask {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background: rgba(2, 6, 23, 0.85);
+            border-top: 2px solid rgba(56, 189, 248, 0.92);
+            pointer-events: none;
+            transition: height 0.04s linear;
+        }
+
+        /* Canvas container with guaranteed non-zero dimensions */
+        #canvas-stage {
+            position: relative;
+            flex: 1 1 auto;
+            width: 100%;
+            min-height: 240px;
+            background: #064e3b;
+            overflow: hidden;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            cursor: pointer;
+        }
+
+        /* 3D action buttons */
+        .btn-emerald {
+            background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+            border: 2px solid #6ee7b7;
+            box-shadow: 0 4px 0 #065f46, 0 10px 22px rgba(16, 185, 129, 0.35);
+            transition: all 0.12s ease;
+            cursor: pointer;
+        }
+        .btn-emerald:hover { filter: brightness(1.08); transform: translateY(-1px); }
+        .btn-emerald:active { transform: translateY(3px); box-shadow: 0 1px 0 #065f46; }
+
+        .btn-gold {
+            background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+            border: 2px solid #fde68a;
+            box-shadow: 0 4px 0 #92400e, 0 10px 22px rgba(245, 158, 11, 0.35);
+            transition: all 0.12s ease;
+            cursor: pointer;
+        }
+        .btn-gold:hover { filter: brightness(1.08); transform: translateY(-1px); }
+        .btn-gold:active { transform: translateY(3px); box-shadow: 0 1px 0 #92400e; }
+
+        /* Modal overlays */
+        .modal-overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(5, 9, 18, 0.88);
+            backdrop-filter: blur(8px);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 1rem;
+            z-index: 40;
+            transition: opacity 0.2s ease;
+        }
+
+        .hidden-modal {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        @keyframes floatHover {
+            0%, 100% { transform: translateY(0px) scale(1); }
+            50% { transform: translateY(-6px) scale(1.04); }
+        }
+        .animate-hover {
+            animation: floatHover 2.3s ease-in-out infinite;
+        }
+            /* Sembunyikan kursor mouse di area permainan */
+        #gameCanvas, #canvas-stage, #canvas-stage * { cursor: none !important; }
+    </style>
+</head>
+<body>
+
+    <div id="app-shell">
+
+        <!-- Top HUD: Sun Counter, Plant Deck & Controls -->
+        <header class="bg-slate-900/95 border-b border-emerald-500/30 px-2 sm:px-3.5 py-1.5 flex items-center justify-between gap-1.5 sm:gap-2 z-20 shrink-0">
+
+            <!-- Sun counter -->
+            <div class="flex items-center gap-1.5 bg-amber-500/15 border-2 border-amber-400/75 px-2.5 py-1 rounded-xl shadow-inner shrink-0">
+                <span class="text-lg sm:text-xl drop-shadow">☀️</span>
+                <div>
+                    <div class="text-[8px] uppercase tracking-wider text-amber-300 font-extrabold leading-none">Surya</div>
+                    <div id="sun-counter" class="game-font text-base sm:text-xl font-bold text-amber-200 leading-tight">100</div>
+                </div>
+            </div>
+
+            <!-- Plant cards deck -->
+            <div id="plant-deck" class="flex items-center gap-1 sm:gap-1.5 overflow-x-auto py-0.5 px-0.5">
+                <!-- Populated dynamically via JavaScript -->
+            </div>
+
+            <!-- Shovel (50% refund) & Action buttons -->
+            <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
+                <button id="btn-shovel" class="seed-card w-11 h-11 sm:w-12 sm:h-12 flex flex-col items-center justify-center p-1" title="Gali Tanaman (Kembali 50% Surya)">
+                    <span class="text-sm sm:text-base leading-none">⛏️</span>
+                    <span class="text-[8px] font-bold text-rose-300 mt-0.5">+50%</span>
+                </button>
+
+                <button id="btn-fusion-book" class="bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/60 w-9 h-11 sm:w-10 sm:h-12 rounded-xl flex flex-col items-center justify-center text-amber-200 cursor-pointer" title="Panduan Resep Fusi">
+                    <span class="text-sm leading-none">⚡</span>
+                    <span class="text-[8px] font-bold mt-0.5">FUSI</span>
+                </button>
+
+                <button id="btn-pause" class="bg-slate-800 hover:bg-slate-700 border border-slate-600 w-9 h-11 sm:w-10 sm:h-12 rounded-xl flex items-center justify-center text-sm cursor-pointer" title="Jeda Permainan">
+                    ⏸️
+                </button>
+
+                <button id="btn-restart-top" class="bg-slate-800 hover:bg-slate-700 border border-slate-600 w-9 h-11 sm:w-10 sm:h-12 rounded-xl flex items-center justify-center text-sm cursor-pointer" title="Ulangi Level Ini">
+                    🔄
+                </button>
+
+                <button id="btn-sound" class="bg-slate-800 hover:bg-slate-700 border border-slate-600 w-9 h-11 sm:w-10 sm:h-12 rounded-xl flex items-center justify-center text-sm cursor-pointer" title="Suara Efek">
+                    🔊
+                </button>
+            </div>
+        </header>
+
+        <!-- Sub-bar: Level Selector, Fusion Hints & Wave Progress -->
+        <div class="bg-slate-950/90 px-2.5 sm:px-3.5 py-1 flex items-center justify-between text-[10px] sm:text-xs border-b border-slate-800 gap-2 shrink-0">
+            <button id="btn-open-levels" class="flex items-center gap-1.5 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/40 text-emerald-300 px-2 py-0.5 rounded-lg font-bold shrink-0 cursor-pointer transition">
+                <span>🗺️</span>
+                <span id="hud-level-title">Lv.1 Halaman Depan (Siang Cerah)</span>
+                <span class="text-[9px] opacity-80">▼</span>
+            </button>
+
+            <div id="hud-tip-text" class="text-slate-300 font-medium truncate hidden sm:block">
+                💡 Tanam <b>Plasma</b> di atas <b>Plasma</b> untuk <b>Plasma Ganda</b>, atau <b>Perisai + Perisai</b> untuk <b>Benteng Zirah</b>!
+            </div>
+
+            <div class="flex items-center gap-2 shrink-0">
+                <span class="font-bold text-amber-300 game-font" id="hud-wave-text">Wave 1 / 5</span>
+                <div class="relative w-20 sm:w-28 h-2.5 bg-slate-800 rounded-full border border-slate-700 overflow-visible">
+                    <div id="hud-wave-bar" class="h-full rounded-full bg-gradient-to-r from-emerald-400 via-amber-400 to-rose-500 transition-all duration-200" style="width: 0%"></div>
+                    <span class="absolute -top-2.5 right-0 text-xs" title="Gelombang Final ke-5">🚩</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Primary 5x9 Garden Canvas Stage -->
+        <div id="canvas-stage">
+            <canvas id="gameCanvas"></canvas>
+
+            <!-- Wave Banner -->
+            <div id="wave-announcement" class="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none opacity-0 transition-all duration-300 scale-90 z-10 text-center">
+                <div class="bg-gradient-to-r from-rose-600/95 via-amber-600/95 to-emerald-600/95 border-2 border-amber-200 px-5 py-2 rounded-2xl shadow-2xl">
+                    <div id="wave-announcement-text" class="game-font text-base sm:text-xl font-bold text-white tracking-wide drop-shadow">
+                        GELOMBANG 1 DIMULAI!
+                    </div>
+                </div>
+            </div>
+
+            <!-- Mobile Orientation Helper Banner -->
+            <div id="orientation-tip" class="hidden absolute bottom-2 left-2 right-2 bg-slate-900/95 border border-amber-400/60 rounded-xl px-3 py-1.5 flex items-center justify-between gap-2 z-20 shadow-xl">
+                <div class="text-[11px] text-amber-200 flex items-center gap-1.5">
+                    <span>📱</span>
+                    <span>Layar otomatis disesuaikan mendatar. Aktifkan <b>Putar Otomatis</b> di HP untuk pengalaman layar penuh terbaik!</span>
+                </div>
+                <button id="btn-dismiss-tip" class="text-xs font-bold text-slate-300 hover:text-white px-2 py-0.5 bg-slate-800 rounded-lg shrink-0 cursor-pointer">✕</button>
+            </div>
+
+            <!-- Pause Modal -->
+            <div id="pause-modal" class="modal-overlay hidden-modal">
+                <div class="text-4xl mb-1">⏸️</div>
+                <h2 class="text-2xl sm:text-3xl font-bold text-white mb-1">PERMAINAN DIJEDA</h2>
+                <p class="text-slate-300 text-xs mb-4">Atur strategi fusi tanaman dan lanjutkan pertahananmu.</p>
+                <div class="flex flex-row gap-3 w-full max-w-sm">
+                    <button id="btn-resume" class="btn-emerald game-font text-white font-bold text-sm py-2.5 px-4 rounded-2xl flex-1">
+                        LANJUTKAN ▶️
+                    </button>
+                    <button id="btn-pause-restart" class="bg-slate-800 hover:bg-slate-700 border border-slate-600 game-font text-white font-bold text-sm py-2.5 px-4 rounded-2xl cursor-pointer">
+                        ULANGI 🔄
+                    </button>
+                    <button id="btn-pause-levels" class="bg-slate-800 hover:bg-slate-700 border border-slate-600 game-font text-slate-200 font-bold text-sm py-2.5 px-4 rounded-2xl cursor-pointer">
+                        LEVEL 🗺️
+                    </button>
+                </div>
+            </div>
+
+            <!-- Fusion Recipe Book Modal -->
+            <div id="fusion-modal" class="modal-overlay hidden-modal">
+                <div class="bg-slate-900 border-2 border-amber-400/70 rounded-2xl p-4 w-full max-w-lg text-left shadow-2xl">
+                    <div class="flex items-center justify-between mb-2">
+                        <h3 class="game-font text-lg sm:text-xl font-bold text-amber-300">⚡ BUKU RESEP FUSI TANAMAN</h3>
+                        <button id="btn-close-fusion" class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer">TUTUP ✕</button>
+                    </div>
+                    <p class="text-xs text-slate-300 mb-3">Pilih kartu tanaman lalu klik di atas tanaman yang sudah tertanam di papan untuk menggabungkannya:</p>
+                    <div class="space-y-2 text-xs">
+                        <div class="bg-slate-800/90 border border-amber-400/40 p-2.5 rounded-xl flex items-center justify-between gap-2">
+                            <div>
+                                <div class="font-bold text-amber-300">🌱 Plasma + 🌱 Plasma ➔ 🌟 Plasma Ganda</div>
+                                <div class="text-slate-300 text-[11px]">Menembakkan 2 peluru plasma beruntun berkecepatan tinggi dengan aura emas.</div>
+                            </div>
+                            <span class="text-xs font-bold text-emerald-400 shrink-0">TERBUKA</span>
+                        </div>
+                        <div class="bg-slate-800/90 border border-sky-400/40 p-2.5 rounded-xl flex items-center justify-between gap-2">
+                            <div>
+                                <div class="font-bold text-sky-300">🛡️ Perisai + 🛡️ Perisai ➔ 💠 Benteng Zirah</div>
+                                <div class="text-slate-300 text-[11px]">Perisai super tebal (HP 1050) yang memantulkan duri kristal saat digigit zombie!</div>
+                            </div>
+                            <span class="text-xs font-bold text-emerald-400 shrink-0">TERBUKA</span>
+                        </div>
+                        <div class="bg-slate-800/90 border border-cyan-400/40 p-2.5 rounded-xl flex items-center justify-between gap-2">
+                            <div>
+                                <div class="font-bold text-cyan-300">🌱 Plasma + ❄️ Cryo Es ➔ ❄️⚡ Cryo-Plasma Tri</div>
+                                <div class="text-slate-300 text-[11px]">Menembakkan 3 arah peluru es-plasma menyebar yang melukai & membekukan zombie!</div>
+                            </div>
+                            <span id="recipe-cryo-status" class="text-xs font-bold text-amber-400 shrink-0">Lv.3 Wave 5</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Start & Level Select Modal -->
+        <div id="start-modal" class="modal-overlay text-center overflow-y-auto py-3 px-4 justify-start sm:justify-center">
+            <div class="inline-flex items-center gap-2 px-3 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 text-[11px] font-bold mb-1 game-font shrink-0">
+                🌿 TOWER DEFENSE & EVOLUSI FUSI
+            </div>
+            <h1 class="text-xl sm:text-3xl font-bold text-white mb-0.5 tracking-tight shrink-0">
+                TAMAN PENJAGA: <span class="text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 via-teal-300 to-amber-300">FUSION DEFENSE</span>
+            </h1>
+
+            <!-- 10 Level Cards Grid -->
+            <div id="level-cards-grid" class="grid grid-cols-2 sm:grid-cols-5 gap-2 w-full max-w-6xl mb-2.5 text-left shrink-0">
+                <!-- Rendered via JS -->
+            </div>
+
+            <!-- Unlocked Plants & Fusions Bar -->
+            <div class="w-full max-w-2xl bg-slate-900/95 border border-slate-700/80 rounded-xl p-2 mb-2.5 shrink-0">
+                <div class="flex items-center justify-between mb-1">
+                    <span class="text-[10px] font-bold uppercase tracking-wider text-amber-300">🌱 Koleksi Unit & Fusi Terbuka</span>
+                    <button id="btn-reset-save" class="text-[10px] text-slate-400 hover:text-rose-400 underline cursor-pointer">Reset Progres</button>
+                </div>
+                <div id="collection-badges" class="flex flex-wrap gap-1.5 justify-center">
+                    <!-- Rendered via JS -->
+                </div>
+            </div>
+
+            <button id="btn-start-game" class="btn-emerald game-font text-white font-bold text-sm sm:text-base px-8 py-2.5 rounded-2xl w-full max-w-sm shrink-0">
+                MAIN LEVEL 1: HALAMAN DEPAN ⚡
+            </button>
+        </div>
+
+        <!-- Victory & New Plant Unlock Modal -->
+        <div id="victory-modal" class="modal-overlay hidden-modal text-center py-3 px-4 overflow-y-auto">
+            <div class="text-4xl mb-0.5 animate-hover">🏆</div>
+            <h2 id="victory-heading" class="text-xl sm:text-3xl font-bold text-emerald-400 mb-0.5">GELOMBANG KE-5 DITAKLUKKAN!</h2>
+            <p id="victory-subtext" class="text-slate-300 text-xs max-w-md mb-2.5">
+                Taman berhasil dipertahankan dari seluruh serangan!
+            </p>
+
+            <div id="reward-card" class="bg-gradient-to-b from-amber-500/20 via-emerald-500/15 to-slate-900/95 border-2 border-amber-400 rounded-2xl p-3 mb-3 w-full max-w-md shadow-2xl">
+                <div class="text-[10px] font-extrabold uppercase tracking-widest text-amber-300">✨ HADIAH TANAMAN BARU TERBUKA! ✨</div>
+                <div id="reward-emoji" class="text-4xl my-1 animate-hover">🍒</div>
+                <div id="reward-title" class="game-font text-lg sm:text-xl font-bold text-white">Bom Ceri (150 ☀️)</div>
+                <p id="reward-desc" class="text-[11px] text-slate-200 mt-0.5 leading-snug">
+                    Meledakkan area 3x3 seketika dengan kekuatan besar!
+                </p>
+            </div>
+
+            <div class="flex flex-row gap-2.5 w-full max-w-md">
+                <button id="btn-next-level" class="btn-gold game-font text-slate-950 font-extrabold text-xs sm:text-sm py-2.5 px-4 rounded-2xl flex-1">
+                    LANJUT LEVEL BERIKUTNYA ➡️
+                </button>
+                <button id="btn-vic-menu" class="bg-slate-800 hover:bg-slate-700 border border-slate-600 game-font text-white font-bold text-xs py-2.5 px-4 rounded-2xl cursor-pointer">
+                    PILIH LEVEL
+                </button>
+            </div>
+        </div>
+
+        <!-- Defeat Modal -->
+        <div id="defeat-modal" class="modal-overlay hidden-modal text-center py-3 px-4">
+            <div class="text-4xl mb-1">💥</div>
+            <h2 class="text-2xl sm:text-3xl font-bold text-rose-400 mb-1">PERTAHANAN JEBOL!</h2>
+            <p class="text-slate-300 text-xs max-w-md mb-3">
+                Zombie berhasil menembus garis belakang taman. Gunakan <b>Surya</b>, <b>Perisai</b>, dan <b>Fusi</b> untuk menahan gelombang!
+            </p>
+
+            <div class="bg-slate-900/90 border border-slate-700 rounded-2xl p-2.5 mb-4 w-full max-w-xs flex justify-around">
+                <div>
+                    <div class="text-[10px] text-slate-400 uppercase font-bold">Zombie Kalah</div>
+                    <div id="stat-kills" class="game-font text-xl font-bold text-white">0</div>
+                </div>
+                <div class="w-px bg-slate-800"></div>
+                <div>
+                    <div class="text-[10px] text-slate-400 uppercase font-bold">Fusi Tercipta</div>
+                    <div id="stat-fusions" class="game-font text-xl font-bold text-amber-300">0</div>
+                </div>
+            </div>
+
+            <div class="flex flex-row gap-2.5 w-full max-w-md">
+                <button id="btn-retry-level" class="btn-emerald game-font text-white font-bold text-xs sm:text-sm py-2.5 px-4 rounded-2xl flex-1">
+                    ULANGI LEVEL 🔄
+                </button>
+                <button id="btn-def-menu" class="bg-slate-800 hover:bg-slate-700 border border-slate-600 game-font text-white font-bold text-xs py-2.5 px-4 rounded-2xl cursor-pointer">
+                    PILIH LEVEL
+                </button>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        /**
+         * TAMAN PENJAGA: FUSION DEFENSE
+         * Complete single-file HTML5 tower defense implementation with:
+         * - Visible 5x9 defense grid + 5 lane lawnmowers
+         * - Consistent 2.0s Surya (+50 sun) generation + sky sun drops
+         * - Fusion recipes: Twin Plasma, Armor Fort, Cryo-Plasma Tri
+         * - 10 levels x 5 waves, one new plant unlocked for every level cleared
+         * - Normal zombie walking speed & fast card cooldowns
+         * - Safe canvas sizing & try/catch browser guards to prevent black screens
+         * - Mobile auto-landscape rotation & remapped pointer/touch coordinates
+         */
+
+        // ==========================================
+        // 1. SYNTHESIZED SOUND ENGINE (WEB AUDIO API)
+        // ==========================================
+        class SoundEngine {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+            }
+
+            unlock() {
+                try {
+                    if (!this.ctx) {
+                        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                        if (AudioCtx) this.ctx = new AudioCtx();
+                    }
+                    if (this.ctx && this.ctx.state === 'suspended') {
+                        this.ctx.resume().catch(() => {});
+                    }
+                } catch (err) {}
+            }
+
+            toggleMute() {
+                this.muted = !this.muted;
+                return this.muted;
+            }
+
+            tone(startFreq, endFreq, duration, wave = 'sine', volume = 0.12) {
+                if (this.muted || !this.ctx) return;
+                try {
+                    const now = this.ctx.currentTime;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = wave;
+                    osc.frequency.setValueAtTime(startFreq, now);
+                    if (endFreq) {
+                        osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
+                    }
+                    gain.gain.setValueAtTime(volume, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + duration);
+                } catch (err) {}
+            }
+
+            playPlant() { this.tone(260, 520, 0.14, 'triangle', 0.15); }
+            playDig() { this.tone(240, 110, 0.15, 'sawtooth', 0.11); }
+            playSun() { this.tone(600, 1020, 0.16, 'sine', 0.14); }
+            playHit() { this.tone(175, 80, 0.06, 'sawtooth', 0.05); }
+            playZombieDown() { this.tone(215, 58, 0.22, 'sawtooth', 0.11); }
+            playMower() { this.tone(110, 340, 0.45, 'sawtooth', 0.16); }
+
+            playFusion() {
+                if (this.muted || !this.ctx) return;
+                this.tone(440, 880, 0.24, 'triangle', 0.18);
+                setTimeout(() => this.tone(660, 1320, 0.30, 'sine', 0.18), 85);
+            }
+
+            playShoot(kind) {
+                if (kind === 'cryo') this.tone(650, 270, 0.09, 'sine', 0.055);
+                else if (kind === 'laser') this.tone(940, 310, 0.16, 'sawtooth', 0.085);
+                else this.tone(490, 195, 0.08, 'triangle', 0.055);
+            }
+
+            playExplosion() {
+                if (this.muted || !this.ctx) return;
+                this.tone(135, 30, 0.48, 'sawtooth', 0.23);
+                this.tone(95, 25, 0.55, 'square', 0.17);
+            }
+
+            playVictory() {
+                [523, 659, 784, 1046, 1318].forEach((f, idx) => {
+                    setTimeout(() => this.tone(f, f * 1.03, 0.26, 'triangle', 0.15), idx * 105);
+                });
+            }
+
+            playDefeat() {
+                [340, 285, 230, 155].forEach((f, idx) => {
+                    setTimeout(() => this.tone(f, f * 0.85, 0.3, 'sawtooth', 0.14), idx * 140);
+                });
+            }
+        }
+
+        // ==========================================
+        // 2. PLANT CATALOG & 4 LEVEL DEFINITIONS
+        // ==========================================
+        const PLANT_CATALOG = {
+            sun: {
+                id: 'sun',
+                name: 'Surya',
+                icon: '🌻',
+                cost: 50,
+                cooldown: 1.5,
+                hp: 85,
+                desc: 'Menghasilkan +50 Surya secara konsisten setiap 2,0 detik.'
+            },
+            plasma: {
+                id: 'plasma',
+                name: 'Plasma',
+                icon: '🌱',
+                cost: 100,
+                cooldown: 1.8,
+                hp: 110,
+                desc: 'Menembak peluru plasma. Bisa di-FUSI dengan Plasma atau Cryo Es.'
+            },
+            shield: {
+                id: 'shield',
+                name: 'Perisai',
+                icon: '🛡️',
+                cost: 50,
+                cooldown: 2.5,
+                hp: 480,
+                desc: 'Benteng pelindung tangguh. Bisa di-FUSI menjadi Benteng Zirah.'
+            },
+            cryo: {
+                id: 'cryo',
+                name: 'Cryo Es',
+                icon: '❄️',
+                cost: 150,
+                cooldown: 2.1,
+                hp: 110,
+                desc: 'Menembakkan kristal es yang melukai & memperlambat zombie 45%.'
+            },
+            cherry: {
+                id: 'cherry',
+                name: 'Bom Ceri',
+                icon: '🍒',
+                cost: 150,
+                cooldown: 2.8,
+                hp: 999,
+                instant: true,
+                desc: 'Ledakan instan area 3x3 yang memusnahkan kerumunan zombie!'
+            },
+            laser: {
+                id: 'laser',
+                name: 'Sinar Laser',
+                icon: '🔮',
+                cost: 175,
+                cooldown: 2.6,
+                hp: 120,
+                desc: 'Menembakkan sinar foton yang menembus seluruh zombie dalam 1 jalur.'
+            },
+            mine: {
+                id: 'mine',
+                name: 'Ranjau Kristal',
+                icon: '💎',
+                cost: 75,
+                cooldown: 2.3,
+                hp: 90,
+                desc: 'Aktif dalam 2,0 detik, meledakkan zombie pertama yang menginjaknya!'
+            },
+            kaktus: {
+                id: 'kaktus',
+                name: 'Kaktus Duri',
+                icon: '🌵',
+                cost: 125,
+                cooldown: 2.0,
+                hp: 150,
+                desc: 'Menembakkan duri tajam 40 dmg ke zombie di jalurnya.'
+            },
+            flame: {
+                id: 'flame',
+                name: 'Bunga Api',
+                icon: '🔥',
+                cost: 150,
+                cooldown: 2.4,
+                hp: 130,
+                desc: 'Menyemburkan api ke semua zombie dalam jarak 2,5 petak di jalurnya.'
+            },
+            teratai: {
+                id: 'teratai',
+                name: 'Teratai Penyembuh',
+                icon: '🪷',
+                cost: 125,
+                cooldown: 2.2,
+                hp: 120,
+                desc: 'Memulihkan 45 HP tanaman di sekitarnya setiap 3,0 detik.'
+            },
+            jamur: {
+                id: 'jamur',
+                name: 'Jamur Pelambat',
+                icon: '🍄',
+                cost: 75,
+                cooldown: 1.6,
+                hp: 100,
+                desc: 'Menebarkan spora yang memperlambat zombie di sekitarnya.'
+            },
+            storm: {
+                id: 'storm',
+                name: 'Menara Petir',
+                icon: '⚡',
+                cost: 200,
+                cooldown: 2.8,
+                hp: 140,
+                desc: 'Menyambar 1 zombie acak di seluruh taman dengan 110 dmg setiap 2,2 detik.'
+            },
+            star: {
+                id: 'star',
+                name: 'Bintang Jatuh',
+                icon: '⭐',
+                cost: 300,
+                cooldown: 25,
+                hp: 999,
+                instant: true,
+                desc: 'Hantaman bintang yang menghancurkan 3 baris zombie sekaligus (700 dmg)!'
+            }
+        };
+
+        const LEVEL_CONFIGS = [
+            {
+                id: 1,
+                name: 'Halaman Depan',
+                theme: 'Siang Cerah',
+                startSun: 100,
+                skySunInterval: 4.5,
+                skyTop: '#0284c7',
+                skyBottom: '#064e3b',
+                grassA: '#16a34a',
+                grassB: '#15803d',
+                roadColor: '#57534e',
+                hpMul: 1.0,
+                unlockPlant: 'cherry',
+                unlockNote: 'Bom Ceri (150 ☀️) siap meledakkan kerumunan zombie dalam area 3x3!',
+                enemies: ['regular', 'cone'],
+                summary: 'Pertahanan halaman siang hari. Kuasai produksi Surya & Fusi Plasma Ganda.'
+            },
+            {
+                id: 2,
+                name: 'Taman Senja',
+                theme: 'Sore Keemasan',
+                startSun: 125,
+                skySunInterval: 4.5,
+                skyTop: '#b45309',
+                skyBottom: '#1e293b',
+                grassA: '#0d9488',
+                grassB: '#0f766e',
+                roadColor: '#44403c',
+                hpMul: 1.0,
+                unlockPlant: 'laser',
+                unlockNote: 'Sinar Laser (175 ☀️) menembus seluruh barisan zombie berlapis baja dalam 1 jalur!',
+                enemies: ['regular', 'cone', 'bucket'],
+                summary: 'Zombie Helm Baja muncul di bawah cahaya senja. Gunakan Bom Ceri & Fusi.'
+            },
+            {
+                id: 3,
+                name: 'Kebun Malam',
+                theme: 'Malam Berbintang',
+                startSun: 150,
+                skySunInterval: 5.8,
+                skyTop: '#090d16',
+                skyBottom: '#0f172a',
+                grassA: '#065f46',
+                grassB: '#064e3b',
+                roadColor: '#334155',
+                stars: true,
+                hpMul: 1.0,
+                unlockPlant: 'mine',
+                unlockCryoFusion: true,
+                unlockNote: 'Ranjau Kristal (75 ☀️) + Resep Fusi Cryo-Plasma Tri (3 Arah Beku) kini terbuka!',
+                enemies: ['cone', 'bucket', 'sprinter'],
+                summary: 'Surya langit lebih jarang turun. Andalkan kebun Surya untuk pasokan energi!'
+            },
+            {
+                id: 4,
+                name: 'Benteng Terakhir',
+                theme: 'Badai Neon',
+                startSun: 175,
+                skySunInterval: 4.5,
+                skyTop: '#311042',
+                skyBottom: '#090d16',
+                grassA: '#1e1b4b',
+                grassB: '#172554',
+                roadColor: '#1e293b',
+                boss: true,
+                hpMul: 1.1,
+                unlockPlant: 'kaktus',
+                unlockNote: 'Kaktus Duri (125 ☀️) menembakkan duri tajam yang menusuk zombie di jalurnya!',
+                enemies: ['cone', 'bucket', 'sprinter', 'titan'],
+                summary: 'Pertempuran menghadapi Boss Titan Mecha di Gelombang ke-5!'
+            },
+            {
+                id: 5,
+                name: 'Kebun Kabut',
+                theme: 'Pagi Berkabut',
+                startSun: 200,
+                skySunInterval: 4.5,
+                skyTop: '#0f766e',
+                skyBottom: '#134e4a',
+                grassA: '#166534',
+                grassB: '#14532d',
+                roadColor: '#3f3f46',
+                hpMul: 1.2,
+                unlockPlant: 'flame',
+                unlockNote: 'Bunga Api (150 ☀️) menyemburkan api ke seluruh zombie dalam jarak 2,5 petak!',
+                enemies: ['regular', 'cone', 'bucket'],
+                summary: 'Kabut tebal menyembunyikan pasukan. Bunga Api membakar barisan terdepan!'
+            },
+            {
+                id: 6,
+                name: 'Kolam Teratai',
+                theme: 'Senja Ungu',
+                startSun: 225,
+                skySunInterval: 4.5,
+                skyTop: '#7e22ce',
+                skyBottom: '#1e1b4b',
+                grassA: '#0e7490',
+                grassB: '#155e75',
+                roadColor: '#44403c',
+                hpMul: 1.3,
+                unlockPlant: 'teratai',
+                unlockNote: 'Teratai Penyembuh (125 ☀️) memulihkan HP tanaman di sekitarnya secara berkala!',
+                enemies: ['cone', 'bucket', 'sprinter'],
+                summary: 'Pasukan makin kuat. Teratai Penyembuh menjaga barisan pertahananmu tetap utuh.'
+            },
+            {
+                id: 7,
+                name: 'Ladang Tebu',
+                theme: 'Terik Kuning',
+                startSun: 250,
+                skySunInterval: 4.5,
+                skyTop: '#ca8a04',
+                skyBottom: '#713f12',
+                grassA: '#65a30d',
+                grassB: '#4d7c0f',
+                roadColor: '#57534e',
+                hpMul: 1.4,
+                unlockPlant: 'jamur',
+                unlockNote: 'Jamur Pelambat (75 ☀️) menebarkan spora yang memperlambat zombie di sekitarnya!',
+                enemies: ['bucket', 'sprinter', 'cone'],
+                summary: 'Sprinter melesat di ladang tebu. Jamur Pelambat menahan laju serbuan mereka.'
+            },
+            {
+                id: 8,
+                name: 'Gerbang Besi',
+                theme: 'Badai Petir',
+                startSun: 275,
+                skySunInterval: 5.0,
+                skyTop: '#1e293b',
+                skyBottom: '#020617',
+                grassA: '#334155',
+                grassB: '#1e293b',
+                roadColor: '#0f172a',
+                boss: true,
+                hpMul: 1.5,
+                unlockPlant: 'storm',
+                unlockNote: 'Menara Petir (200 ☀️) menyambar zombie acak di seluruh taman dengan kilat!',
+                enemies: ['bucket', 'sprinter', 'titan'],
+                summary: 'Badai petir menyambar gerbang besi. Boss Titan Mecha kembali di Gelombang ke-5!'
+            },
+            {
+                id: 9,
+                name: 'Hutan Kristal',
+                theme: 'Cahaya Biru',
+                startSun: 300,
+                skySunInterval: 4.5,
+                skyTop: '#0369a1',
+                skyBottom: '#082f49',
+                grassA: '#0e7490',
+                grassB: '#155e75',
+                roadColor: '#1e3a8a',
+                stars: true,
+                hpMul: 1.6,
+                unlockPlant: 'star',
+                unlockNote: 'Bintang Jatuh (300 ☀️) menghantam 3 baris zombie sekaligus dengan 700 dmg!',
+                enemies: ['cone', 'bucket', 'sprinter'],
+                summary: 'Benteng kristal bersinar di malam panjang. Kumpulkan Surya untuk Bintang Jatuh!'
+            },
+            {
+                id: 10,
+                name: 'Istana Api',
+                theme: 'Fajar Merah',
+                startSun: 325,
+                skySunInterval: 4.5,
+                skyTop: '#7f1d1d',
+                skyBottom: '#1c0a00',
+                grassA: '#3f1d0b',
+                grassB: '#451a03',
+                roadColor: '#292524',
+                boss: true,
+                hpMul: 1.75,
+                unlockPlant: null,
+                unlockNote: 'Selamat! Kamu telah menaklukkan seluruh 10 level Taman Penjaga: Fusion Defense!',
+                enemies: ['cone', 'bucket', 'sprinter', 'titan'],
+                summary: 'Pertempuran terakhir di istana api. Boss Titan Mecha menanti di Gelombang ke-5!'
+            }
+        ];
+
+        const ROWS = 5;
+        const COLS = 9;
+        const TOTAL_WAVES = 5;
+        const SAVE_KEY = 'taman_penjaga_fusion_v3_save';
+
+        // ==========================================
+        // 3. SAVE PROFILE & GAME STATE
+        // ==========================================
+        let profile = {
+            maxLevelUnlocked: 1,
+            unlockedPlants: ['sun', 'plasma', 'shield', 'cryo'],
+            cryoFusionUnlocked: false
+        };
+
+        function loadSave() {
+            try {
+                const raw = localStorage.getItem(SAVE_KEY);
+                if (raw) {
+                    const data = JSON.parse(raw);
+                    if (data.maxLevelUnlocked) profile.maxLevelUnlocked = Math.min(LEVEL_CONFIGS.length, Math.max(1, data.maxLevelUnlocked));
+                    if (Array.isArray(data.unlockedPlants) && data.unlockedPlants.length >= 4) {
+                        profile.unlockedPlants = data.unlockedPlants;
+                    }
+                    profile.cryoFusionUnlocked = !!data.cryoFusionUnlocked;
+                }
+            } catch (err) {}
+        }
+
+        function writeSave() {
+            try {
+                localStorage.setItem(SAVE_KEY, JSON.stringify(profile));
+            } catch (err) {}
+        }
+
+        // DOM references
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const sfx = new SoundEngine();
+
+        const sunCounterEl = document.getElementById('sun-counter');
+        const plantDeckEl = document.getElementById('plant-deck');
+        const btnShovel = document.getElementById('btn-shovel');
+        const btnFusionBook = document.getElementById('btn-fusion-book');
+        const btnPause = document.getElementById('btn-pause');
+        const btnRestartTop = document.getElementById('btn-restart-top');
+        const btnSound = document.getElementById('btn-sound');
+        const btnOpenLevels = document.getElementById('btn-open-levels');
+        const hudLevelTitle = document.getElementById('hud-level-title');
+        const hudTipText = document.getElementById('hud-tip-text');
+        const hudWaveText = document.getElementById('hud-wave-text');
+        const hudWaveBar = document.getElementById('hud-wave-bar');
+
+        const waveAnnouncement = document.getElementById('wave-announcement');
+        const waveAnnouncementText = document.getElementById('wave-announcement-text');
+        const orientationTip = document.getElementById('orientation-tip');
+        const btnDismissTip = document.getElementById('btn-dismiss-tip');
+
+        const startModal = document.getElementById('start-modal');
+        const levelCardsGrid = document.getElementById('level-cards-grid');
+        const collectionBadges = document.getElementById('collection-badges');
+        const btnStartGame = document.getElementById('btn-start-game');
+        const pauseModal = document.getElementById('pause-modal');
+        const fusionModal = document.getElementById('fusion-modal');
+        const victoryModal = document.getElementById('victory-modal');
+        const defeatModal = document.getElementById('defeat-modal');
+
+        // Active runtime state
+        let state = 'MENU'; // MENU, PLAYING, PAUSED, VICTORY, DEFEAT
+        let chosenLevelId = 1;
+        let currentLevel = LEVEL_CONFIGS[0];
+        let sun = 100;
+        let activeTool = null;
+        let cardCooldowns = {};
+
+        let board = [];
+        let mowers = [];
+        let bullets = [];
+        let beams = [];
+        let bolts = [];
+        let zombies = [];
+        let sunOrbs = [];
+        let particles = [];
+        let popups = [];
+        let craters = [];
+        let ambientMotifs = [];
+
+        let waveIndex = 1;
+        let spawnQueue = [];
+        let waveTotal = 0;
+        let waveSpawned = 0;
+        let spawnCountdown = 0;
+        let nextWaveDelay = 0;
+        let skySunCountdown = 1.8;
+
+        let killCount = 0;
+        let fusionCount = 0;
+        let shakeTimer = 0;
+        let globalClock = 0;
+        let lastFrameTime = 0;
+
+        // Grid geometry with safe non-zero defaults
+        let cellW = 84;
+        let cellH = 74;
+        let gridLeft = 64;
+        let gridTop = 12;
+        let hoveredTile = null;
+        let pointerPos = { x: -999, y: -999 };
+        let isPortraitForced = false;
+        let tipDismissed = false;
+
+        // ==========================================
+        // 4. MOBILE AUTO-LANDSCAPE & SAFE CANVAS SIZING
+        // ==========================================
+        function detectMobile() {
+            try {
+                const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+                const ua = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+                const compact = Math.min(window.innerWidth || 800, window.innerHeight || 600) <= 920;
+                return (coarse || ua) && compact;
+            } catch (err) {
+                return false;
+            }
+        }
+
+        function syncOrientationLayout() {
+            try {
+                const mobile = detectMobile();
+                const portrait = (window.innerHeight || 600) > (window.innerWidth || 800);
+                isPortraitForced = mobile && portrait;
+
+                if (isPortraitForced) {
+                    document.body.classList.add('force-landscape');
+                    if (!tipDismissed) orientationTip.classList.remove('hidden');
+                } else {
+                    document.body.classList.remove('force-landscape');
+                    orientationTip.classList.add('hidden');
+                }
+            } catch (err) {
+                isPortraitForced = false;
+            }
+
+            resizeStage();
+            requestAnimationFrame(resizeStage);
+        }
+
+        async function enterMobileLandscape() {
+            if (!detectMobile()) return;
+            try {
+                const el = document.documentElement;
+                if (!document.fullscreenElement) {
+                    if (el.requestFullscreen) await el.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+                    else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+                }
+            } catch (err) {}
+
+            try {
+                if (screen.orientation && screen.orientation.lock) {
+                    await screen.orientation.lock('landscape').catch(() => {});
+                }
+            } catch (err) {}
+
+            syncOrientationLayout();
+        }
+
+        function mapEventToCanvas(e) {
+            const rect = canvas.getBoundingClientRect();
+            const touch = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0]);
+            const clientX = touch ? touch.clientX : e.clientX;
+            const clientY = touch ? touch.clientY : e.clientY;
+
+            const safeW = Math.max(1, rect.width || canvas.width);
+            const safeH = Math.max(1, rect.height || canvas.height);
+
+            if (isPortraitForced) {
+                const sx = canvas.width / safeH;
+                const sy = canvas.height / safeW;
+                return {
+                    x: (clientY - rect.top) * sx,
+                    y: (rect.right - clientX) * sy
+                };
+            }
+
+            const sx = canvas.width / safeW;
+            const sy = canvas.height / safeH;
+            return {
+                x: (clientX - rect.left) * sx,
+                y: (clientY - rect.top) * sy
+            };
+        }
+
+        function resizeStage() {
+            const stage = document.getElementById('canvas-stage');
+            if (!stage) return;
+
+            let w = stage.clientWidth;
+            let h = stage.clientHeight;
+
+            if (w <= 0 || h <= 0) {
+                const shell = document.getElementById('app-shell');
+                const shellW = (shell && shell.clientWidth) || window.innerWidth || 900;
+                const shellH = (shell && shell.clientHeight) || window.innerHeight || 600;
+                w = Math.max(480, shellW);
+                h = Math.max(280, shellH - 86);
+            }
+
+            canvas.width = Math.max(320, Math.floor(w));
+            canvas.height = Math.max(220, Math.floor(h));
+
+            const leftMargin = Math.max(54, canvas.width * 0.072);
+            const rightMargin = Math.max(22, canvas.width * 0.032);
+            const topMargin = 10;
+            const bottomMargin = 16;
+
+            cellW = Math.max(24, (canvas.width - leftMargin - rightMargin) / COLS);
+            cellH = Math.max(24, (canvas.height - topMargin - bottomMargin) / ROWS);
+            gridLeft = leftMargin;
+            gridTop = topMargin;
+        }
+
+        window.addEventListener('resize', syncOrientationLayout);
+
+        // ==========================================
+        // 5. UI MENU, DECK CARDS & FUSION GUIDE
+        // ==========================================
+        function renderMenuLevels() {
+            levelCardsGrid.innerHTML = '';
+            LEVEL_CONFIGS.forEach(lvl => {
+                const unlocked = lvl.id <= profile.maxLevelUnlocked;
+                const selected = lvl.id === chosenLevelId;
+                const reward = lvl.unlockPlant ? PLANT_CATALOG[lvl.unlockPlant] : null;
+
+                const card = document.createElement('div');
+                card.className = `p-2 sm:p-2.5 rounded-xl border-2 transition cursor-pointer ${
+                    !unlocked
+                        ? 'bg-slate-900/60 border-slate-800 opacity-55 cursor-not-allowed'
+                        : selected
+                            ? 'bg-emerald-950/85 border-amber-400 shadow-lg shadow-amber-500/20'
+                            : 'bg-slate-900/90 border-slate-700 hover:border-emerald-400'
+                }`;
+
+                card.innerHTML = `
+                    <div class="flex items-center justify-between gap-1 mb-0.5">
+                        <span class="game-font font-bold text-xs sm:text-sm truncate ${unlocked ? 'text-white' : 'text-slate-400'}">
+                            ${unlocked ? '🌿' : '🔒'} Lv.${lvl.id}: ${lvl.name}
+                        </span>
+                        <span class="text-[9px] px-1.5 py-0.5 rounded-full bg-slate-800 text-amber-300 font-bold shrink-0">
+                            ${lvl.theme}
+                        </span>
+                    </div>
+                    <p class="text-[10px] text-slate-300 mb-1.5 leading-tight line-clamp-2">${lvl.summary}</p>
+                    <div class="flex items-center justify-between text-[9px] pt-1 border-t border-slate-800">
+                        <span class="text-slate-400">5 Gelombang</span>
+                        <span class="font-bold text-emerald-300 truncate">
+                            ${reward ? `Hadiah: ${reward.icon} ${reward.name}` : '🏆 Gelar Master Taman'}
+                        </span>
+                    </div>
+                `;
+
+                if (unlocked) {
+                    card.addEventListener('click', () => {
+                        chosenLevelId = lvl.id;
+                        renderMenuLevels();
+                    });
+                }
+                levelCardsGrid.appendChild(card);
+            });
+
+            collectionBadges.innerHTML = '';
+            profile.unlockedPlants.forEach(pid => {
+                const p = PLANT_CATALOG[pid];
+                if (!p) return;
+                const el = document.createElement('div');
+                el.className = 'bg-slate-800 border border-slate-600 px-2 py-0.5 rounded-lg flex items-center gap-1 text-[10px] sm:text-xs';
+                el.innerHTML = `<span>${p.icon}</span><span class="font-bold text-white">${p.name}</span><span class="text-amber-300 font-bold">${p.cost}☀️</span>`;
+                collectionBadges.appendChild(el);
+            });
+
+            const b1 = document.createElement('div');
+            b1.className = 'bg-amber-500/20 border border-amber-400/60 px-2 py-0.5 rounded-lg text-[10px] sm:text-xs text-amber-200 font-bold';
+            b1.textContent = '🌟 Plasma Ganda';
+            collectionBadges.appendChild(b1);
+
+            const b2 = document.createElement('div');
+            b2.className = 'bg-sky-500/20 border border-sky-400/60 px-2 py-0.5 rounded-lg text-[10px] sm:text-xs text-sky-200 font-bold';
+            b2.textContent = '💠 Benteng Zirah';
+            collectionBadges.appendChild(b2);
+
+            if (profile.cryoFusionUnlocked) {
+                const b3 = document.createElement('div');
+                b3.className = 'bg-cyan-500/20 border border-cyan-400/60 px-2 py-0.5 rounded-lg text-[10px] sm:text-xs text-cyan-200 font-bold';
+                b3.textContent = '❄️⚡ Cryo-Plasma Tri';
+                collectionBadges.appendChild(b3);
+            }
+
+            document.getElementById('recipe-cryo-status').textContent = profile.cryoFusionUnlocked ? 'TERBUKA' : 'Lv.3 Wave 5';
+            document.getElementById('recipe-cryo-status').className = profile.cryoFusionUnlocked
+                ? 'text-xs font-bold text-emerald-400 shrink-0'
+                : 'text-xs font-bold text-amber-400 shrink-0';
+
+            const activeCfg = LEVEL_CONFIGS.find(l => l.id === chosenLevelId) || LEVEL_CONFIGS[0];
+            btnStartGame.textContent = `MAIN LEVEL ${activeCfg.id}: ${activeCfg.name.toUpperCase()} ⚡`;
+        }
+
+        function buildPlantDeck() {
+            plantDeckEl.innerHTML = '';
+            profile.unlockedPlants.forEach(pid => {
+                const p = PLANT_CATALOG[pid];
+                if (!p) return;
+                if (cardCooldowns[pid] === undefined) cardCooldowns[pid] = 0;
+
+                const card = document.createElement('div');
+                card.id = `deck-card-${p.id}`;
+                card.className = 'seed-card w-13 h-11 sm:w-15 sm:h-12 flex flex-col items-center justify-center px-1 py-0.5';
+                card.title = `${p.name} (${p.cost} Surya): ${p.desc}`;
+                card.innerHTML = `
+                    <div class="flex items-center gap-0.5">
+                        <span class="text-sm sm:text-base leading-none">${p.icon}</span>
+                        <span class="game-font text-[11px] font-bold text-amber-300">${p.cost}</span>
+                    </div>
+                    <div class="text-[8px] sm:text-[9px] font-bold text-slate-200 truncate w-full text-center mt-0.5">${p.name}</div>
+                    <div id="deck-cd-${p.id}" class="cooldown-mask" style="height: 0%"></div>
+                `;
+                card.addEventListener('click', () => chooseTool(p.id));
+                plantDeckEl.appendChild(card);
+            });
+        }
+
+        function chooseTool(toolId) {
+            if (state !== 'PLAYING') return;
+            sfx.unlock();
+
+            if (activeTool === toolId) {
+                activeTool = null;
+            } else {
+                if (toolId !== 'shovel') {
+                    const p = PLANT_CATALOG[toolId];
+                    if (sun < p.cost) {
+                        setHudTip('⚠️ Energi Surya tidak mencukupi!', 'text-rose-400');
+                        return;
+                    }
+                    if (cardCooldowns[toolId] > 0) {
+                        setHudTip(`⏳ Kartu ${p.name} sedang mengisi ulang...`, 'text-amber-300');
+                        return;
+                    }
+                }
+                activeTool = toolId;
+                if (toolId === 'shovel') {
+                    setHudTip('⛏️ Klik tanaman di taman untuk menggalinya (+50% pengembalian Surya).', 'text-rose-300');
+                } else {
+                    const p = PLANT_CATALOG[toolId];
+                    setHudTip(`🌱 <b>${p.name}:</b> ${p.desc}`, 'text-emerald-300');
+                }
+            }
+            refreshHudUI();
+        }
+
+        function setHudTip(html, colorClass = 'text-slate-300') {
+            hudTipText.className = `${colorClass} font-medium truncate hidden sm:block`;
+            hudTipText.innerHTML = html;
+        }
+
+        function refreshHudUI() {
+            sunCounterEl.textContent = sun;
+
+            profile.unlockedPlants.forEach(pid => {
+                const p = PLANT_CATALOG[pid];
+                const card = document.getElementById(`deck-card-${pid}`);
+                const mask = document.getElementById(`deck-cd-${pid}`);
+                if (!card || !mask) return;
+
+                const cdRatio = Math.max(0, (cardCooldowns[pid] || 0) / p.cooldown);
+                mask.style.height = `${cdRatio * 100}%`;
+
+                if (sun < p.cost || (cardCooldowns[pid] || 0) > 0) {
+                    card.classList.add('disabled');
+                } else {
+                    card.classList.remove('disabled');
+                }
+
+                card.classList.toggle('selected', activeTool === pid);
+            });
+
+            btnShovel.classList.toggle('selected', activeTool === 'shovel');
+        }
+
+        // ==========================================
+        // 6. LEVEL, WAVE & ZOMBIE INITIALIZATION
+        // ==========================================
+        function showWaveBanner(text) {
+            waveAnnouncementText.textContent = text;
+            waveAnnouncement.style.opacity = '1';
+            waveAnnouncement.style.transform = 'translate(-50%, -50%) scale(1)';
+            setTimeout(() => {
+                waveAnnouncement.style.opacity = '0';
+                waveAnnouncement.style.transform = 'translate(-50%, -50%) scale(0.9)';
+            }, 2200);
+        }
+
+        function resetGardenEntities() {
+            resizeStage();
+            board = Array.from({ length: ROWS }, () => Array(COLS).fill(null));
+            mowers = Array.from({ length: ROWS }, (_, r) => ({
+                row: r,
+                x: gridLeft - cellW * 0.48,
+                active: false,
+                used: false,
+                wheelSpin: 0
+            }));
+            bullets = [];
+            beams = [];
+            bolts = [];
+            zombies = [];
+            sunOrbs = [];
+            particles = [];
+            popups = [];
+            craters = [];
+            ambientMotifs = Array.from({ length: 16 }, () => ({
+                x: Math.random() * canvas.width,
+                y: Math.random() * canvas.height,
+                vx: (Math.random() - 0.5) * 16,
+                vy: (Math.random() - 0.5) * 12,
+                phase: Math.random() * Math.PI * 2,
+                r: Math.random() * 2.2 + 1.4
+            }));
+        }
+
+        function initLevel(levelId) {
+            sfx.unlock();
+            enterMobileLandscape();
+
+            currentLevel = LEVEL_CONFIGS.find(l => l.id === levelId) || LEVEL_CONFIGS[0];
+            chosenLevelId = currentLevel.id;
+
+            sun = currentLevel.startSun;
+            activeTool = null;
+            cardCooldowns = {};
+            profile.unlockedPlants.forEach(pid => { cardCooldowns[pid] = 0; });
+
+            resetGardenEntities();
+
+            killCount = 0;
+            fusionCount = 0;
+            shakeTimer = 0;
+            skySunCountdown = 1.8;
+            nextWaveDelay = 0;
+
+            hudLevelTitle.textContent = `Lv.${currentLevel.id} ${currentLevel.name} (${currentLevel.theme})`;
+            buildPlantDeck();
+            refreshHudUI();
+
+            startModal.classList.add('hidden-modal');
+            pauseModal.classList.add('hidden-modal');
+            fusionModal.classList.add('hidden-modal');
+            victoryModal.classList.add('hidden-modal');
+            defeatModal.classList.add('hidden-modal');
+
+            state = 'PLAYING';
+            beginWave(1);
+        }
+
+        function beginWave(wNum) {
+            waveIndex = wNum;
+            hudWaveText.textContent = `Wave ${waveIndex} / ${TOTAL_WAVES}`;
+            spawnQueue = [];
+
+            const pool = currentLevel.enemies;
+            const totalEnemies = 4 + wNum * 2 + (currentLevel.id - 1);
+
+            for (let i = 0; i < totalEnemies; i++) {
+                if (wNum === 1) {
+                    spawnQueue.push(pool[0]);
+                } else {
+                    const maxPoolIdx = Math.min(pool.length - 1, Math.floor((wNum / TOTAL_WAVES) * pool.length));
+                    const picked = pool[Math.floor(Math.random() * (maxPoolIdx + 1))];
+                    spawnQueue.push(picked);
+                }
+            }
+
+            if (wNum === TOTAL_WAVES) {
+                if (currentLevel.boss) {
+                    spawnQueue.push('titan', 'bucket', 'sprinter');
+                    showWaveBanner('🚨 WAVE 5: BOSS TITAN MECHA TIBA! 🚨');
+                } else {
+                    spawnQueue.push(pool[pool.length - 1], pool[0]);
+                    showWaveBanner('🚩 GELOMBANG FINAL KE-5! 🚩');
+                }
+            } else {
+                showWaveBanner(`👾 GELOMBANG ${wNum} DIMULAI!`);
+            }
+
+            waveTotal = spawnQueue.length;
+            waveSpawned = 0;
+            spawnCountdown = 3.5;
+            updateWaveBar();
+        }
+
+        function updateWaveBar() {
+            const pct = ((waveIndex - 1) + (waveSpawned / Math.max(1, waveTotal))) / TOTAL_WAVES;
+            hudWaveBar.style.width = `${Math.min(100, pct * 100)}%`;
+        }
+
+        function createZombie(kind) {
+            const row = Math.floor(Math.random() * ROWS);
+            let hp = 130;
+            let speed = 19.0;
+            let scale = 1.0;
+
+            if (kind === 'cone') {
+                hp = 265;
+                speed = 18.0;
+            } else if (kind === 'bucket') {
+                hp = 450;
+                speed = 17.0;
+            } else if (kind === 'sprinter') {
+                hp = 125;
+                speed = 29.0;
+            } else if (kind === 'titan') {
+                hp = 1300;
+                speed = 14.0;
+                scale = 1.32;
+            }
+
+            hp = Math.round(hp * (currentLevel.hpMul || 1));
+            zombies.push({
+                kind,
+                row,
+                x: gridLeft + COLS * cellW + 18,
+                hp,
+                maxHp: hp,
+                baseSpeed: speed,
+                chillTimer: 0,
+                biteTimer: 0,
+                scale,
+                stridePhase: Math.random() * Math.PI * 2,
+                flashTimer: 0
+            });
+        }
+
+        // ==========================================
+        // 7. PLANTING, FUSION & SUN COLLECTION
+        // ==========================================
+        function getFusionOutcome(existing, incomingId) {
+            if (!existing || !incomingId || incomingId === 'shovel') return null;
+
+            if (existing.type === 'plasma' && existing.fusion === 'none' && incomingId === 'plasma') {
+                return 'twin_plasma';
+            }
+
+            if (existing.type === 'shield' && existing.fusion === 'none' && incomingId === 'shield') {
+                return 'armor_fort';
+            }
+
+            if (profile.cryoFusionUnlocked && existing.fusion === 'none') {
+                if ((existing.type === 'plasma' && incomingId === 'cryo') || (existing.type === 'cryo' && incomingId === 'plasma')) {
+                    return 'cryo_plasma_tri';
+                }
+            }
+
+            return null;
+        }
+
+        function detonateCherry(row, col) {
+            const cx = gridLeft + (col + 0.5) * cellW;
+            const cy = gridTop + (row + 0.5) * cellH;
+            sfx.playExplosion();
+            shakeTimer = 0.45;
+
+            craters.push({ x: cx, y: cy, radius: cellW * 1.3, alpha: 0.6 });
+            emitParticles(cx, cy, '#ef4444', 32);
+            emitParticles(cx, cy, '#facc15', 22);
+            addPopup(cx, cy - 10, '💥 DUARRR! 3x3 💥', '#fde047');
+
+            for (let i = zombies.length - 1; i >= 0; i--) {
+                const z = zombies[i];
+                const zCol = Math.floor((z.x - gridLeft) / cellW);
+                if (Math.abs(z.row - row) <= 1 && Math.abs(zCol - col) <= 1) {
+                    z.hp -= 680;
+                    z.flashTimer = 0.25;
+                }
+            }
+        }
+
+        function detonateStar(row, col) {
+            const cx = gridLeft + (col + 0.5) * cellW;
+            const cy = gridTop + (row + 0.5) * cellH;
+            sfx.playExplosion();
+            shakeTimer = 0.6;
+
+            craters.push({ x: cx, y: cy, radius: cellW * 2.2, alpha: 0.6 });
+            emitParticles(cx, cy, '#fde047', 40);
+            emitParticles(cx, cy, '#ffffff', 20);
+            addPopup(cx, cy - 10, '⭐ BINTANG JATUH! ⭐', '#fde047');
+
+            zombies.forEach(z => {
+                if (Math.abs(z.row - row) <= 1) {
+                    z.hp -= 700;
+                    z.flashTimer = 0.3;
+                }
+            });
+        }
+
+        function collectSunOrb(orb, idx) {
+            sun += orb.value;
+            sfx.playSun();
+            emitParticles(orb.x, orb.y, '#facc15', 12);
+            addPopup(orb.x, orb.y, `+${orb.value} ☀️`, '#fde047');
+            sunOrbs.splice(idx, 1);
+            refreshHudUI();
+        }
+
+        function handleCanvasTap(x, y) {
+            if (state !== 'PLAYING') return;
+            sfx.unlock();
+
+            for (let i = sunOrbs.length - 1; i >= 0; i--) {
+                const orb = sunOrbs[i];
+                if (Math.hypot(x - orb.x, y - orb.y) <= orb.radius + 18) {
+                    collectSunOrb(orb, i);
+                    return;
+                }
+            }
+
+            const col = Math.floor((x - gridLeft) / cellW);
+            const row = Math.floor((y - gridTop) / cellH);
+            if (col < 0 || col >= COLS || row < 0 || row >= ROWS) return;
+            if (!activeTool) return;
+
+            const occupant = board[row][col];
+            const cx = gridLeft + (col + 0.5) * cellW;
+            const cy = gridTop + (row + 0.5) * cellH;
+
+            if (activeTool === 'shovel') {
+                if (occupant) {
+                    const baseCost = PLANT_CATALOG[occupant.type]?.cost || 50;
+                    const refund = Math.floor(baseCost * 0.5);
+                    sun += refund;
+                    board[row][col] = null;
+                    sfx.playDig();
+                    emitParticles(cx, cy, '#f43f5e', 12);
+                    addPopup(cx, cy, `+${refund} ☀️`, '#fda4af');
+                    activeTool = null;
+                    refreshHudUI();
+                }
+                return;
+            }
+
+            const spec = PLANT_CATALOG[activeTool];
+            if (!spec || sun < spec.cost || (cardCooldowns[activeTool] || 0) > 0) return;
+
+            if (spec.instant) {
+                sun -= spec.cost;
+                cardCooldowns[activeTool] = spec.cooldown;
+                if (activeTool === 'star') detonateStar(row, col);
+                else detonateCherry(row, col);
+                activeTool = null;
+                refreshHudUI();
+                return;
+            }
+
+            if (occupant) {
+                const fusionKind = getFusionOutcome(occupant, activeTool);
+                if (fusionKind === 'twin_plasma') {
+                    sun -= spec.cost;
+                    cardCooldowns[activeTool] = spec.cooldown;
+                    occupant.fusion = 'twin_plasma';
+                    occupant.hp = 190;
+                    occupant.maxHp = 190;
+                    fusionCount++;
+                    sfx.playFusion();
+                    emitParticles(cx, cy, '#facc15', 24);
+                    addPopup(cx, cy - 10, '🌟 PLASMA GANDA! 🌟', '#fde047');
+                    setHudTip('🌟 <b>Plasma Ganda!</b> Menembakkan 2 peluru plasma beruntun berkecepatan tinggi!', 'text-amber-300');
+                    activeTool = null;
+                    refreshHudUI();
+                } else if (fusionKind === 'armor_fort') {
+                    sun -= spec.cost;
+                    cardCooldowns[activeTool] = spec.cooldown;
+                    occupant.fusion = 'armor_fort';
+                    occupant.hp = 1050;
+                    occupant.maxHp = 1050;
+                    fusionCount++;
+                    sfx.playFusion();
+                    emitParticles(cx, cy, '#38bdf8', 24);
+                    addPopup(cx, cy - 10, '💠 BENTENG ZIRAH! 💠', '#7dd3fc');
+                    setHudTip('💠 <b>Benteng Zirah!</b> Perisai super tebal yang melukai zombie yang menggigitnya!', 'text-sky-300');
+                    activeTool = null;
+                    refreshHudUI();
+                } else if (fusionKind === 'cryo_plasma_tri') {
+                    sun -= spec.cost;
+                    cardCooldowns[activeTool] = spec.cooldown;
+                    occupant.fusion = 'cryo_plasma_tri';
+                    occupant.hp = 210;
+                    occupant.maxHp = 210;
+                    fusionCount++;
+                    sfx.playFusion();
+                    emitParticles(cx, cy, '#22d3ee', 26);
+                    addPopup(cx, cy - 10, '❄️⚡ CRYO-PLASMA TRI!', '#67e8f9');
+                    setHudTip('❄️⚡ <b>Cryo-Plasma Tri!</b> Menembakkan 3 arah peluru es-plasma menyebar!', 'text-cyan-300');
+                    activeTool = null;
+                    refreshHudUI();
+                } else {
+                    setHudTip('⚠️ Petak sudah terisi tanaman yang tidak cocok untuk fusi ini!', 'text-rose-400');
+                }
+                return;
+            }
+
+            sun -= spec.cost;
+            cardCooldowns[activeTool] = spec.cooldown;
+
+            board[row][col] = {
+                type: spec.id,
+                row,
+                col,
+                fusion: 'none',
+                hp: spec.hp,
+                maxHp: spec.hp,
+                // Surya produces +50 sun consistently every 2.0 seconds
+                actionTimer: spec.id === 'sun' ? 2.0 : 0.85,
+                armTimer: spec.id === 'mine' ? 2.0 : 0,
+                recoil: 0,
+                swayPhase: Math.random() * Math.PI * 2
+            };
+
+            sfx.playPlant();
+            emitParticles(cx, cy, '#34d399', 14);
+            activeTool = null;
+            refreshHudUI();
+        }
+
+        function spawnSunOrb(x, startY, targetY, value = 50) {
+            sunOrbs.push({
+                x,
+                y: startY,
+                targetY,
+                value,
+                radius: Math.max(15, Math.min(cellW, cellH) * 0.25),
+                life: 11.0,
+                bobPhase: Math.random() * Math.PI * 2
+            });
+        }
+
+        function emitParticles(x, y, color, count) {
+            for (let i = 0; i < count; i++) {
+                const ang = Math.random() * Math.PI * 2;
+                const spd = 35 + Math.random() * 115;
+                particles.push({
+                    x,
+                    y,
+                    vx: Math.cos(ang) * spd,
+                    vy: Math.sin(ang) * spd,
+                    color,
+                    size: 2.5 + Math.random() * 3.5,
+                    life: 0.35 + Math.random() * 0.3,
+                    maxLife: 0.65
+                });
+            }
+        }
+
+        function addPopup(x, y, text, color) {
+            popups.push({ x, y, text, color, life: 1.05 });
+        }
+
+        // ==========================================
+        // 8. SIMULATION & COMBAT UPDATE LOOP
+        // ==========================================
+        function updateSimulation(dt) {
+            globalClock += dt;
+            if (shakeTimer > 0) shakeTimer = Math.max(0, shakeTimer - dt);
+
+            let deckNeedsRefresh = false;
+            for (const pid in cardCooldowns) {
+                if (cardCooldowns[pid] > 0) {
+                    cardCooldowns[pid] = Math.max(0, cardCooldowns[pid] - dt);
+                    deckNeedsRefresh = true;
+                }
+            }
+            if (deckNeedsRefresh) refreshHudUI();
+
+            skySunCountdown -= dt;
+            if (skySunCountdown <= 0) {
+                const sx = gridLeft + (0.6 + Math.random() * (COLS - 1.2)) * cellW;
+                const ty = gridTop + (0.6 + Math.random() * (ROWS - 1.2)) * cellH;
+                spawnSunOrb(sx, gridTop - 16, ty, 50);
+                skySunCountdown = currentLevel.skySunInterval;
+            }
+
+            for (let i = sunOrbs.length - 1; i >= 0; i--) {
+                const orb = sunOrbs[i];
+                orb.bobPhase += dt * 4;
+                orb.life -= dt;
+                if (orb.y < orb.targetY) {
+                    orb.y = Math.min(orb.targetY, orb.y + 52 * dt);
+                }
+                const distToPointer = Math.hypot(pointerPos.x - orb.x, pointerPos.y - orb.y);
+                if (distToPointer < orb.radius + 14) {
+                    collectSunOrb(orb, i);
+                    continue;
+                }
+                if (orb.life <= 0) sunOrbs.splice(i, 1);
+            }
+
+            if (spawnQueue.length > 0) {
+                spawnCountdown -= dt;
+                if (spawnCountdown <= 0) {
+                    const nextKind = spawnQueue.shift();
+                    createZombie(nextKind);
+                    waveSpawned++;
+                    updateWaveBar();
+                    spawnCountdown = Math.max(2.6, 4.3 - waveIndex * 0.25);
+                }
+            } else if (zombies.length === 0) {
+                if (waveIndex < TOTAL_WAVES) {
+                    nextWaveDelay += dt;
+                    if (nextWaveDelay >= 2.8) {
+                        nextWaveDelay = 0;
+                        beginWave(waveIndex + 1);
+                    }
+                } else {
+                    handleLevelVictory();
+                    return;
+                }
+            }
+
+            mowers.forEach(m => {
+                if (m.active && !m.used) {
+                    m.x += 340 * dt;
+                    m.wheelSpin += dt * 22;
+                    for (let i = zombies.length - 1; i >= 0; i--) {
+                        const z = zombies[i];
+                        if (z.row === m.row && Math.abs(z.x - m.x) < cellW * 0.55) {
+                            z.hp = 0;
+                            emitParticles(z.x, gridTop + (z.row + 0.5) * cellH, '#ef4444', 18);
+                        }
+                    }
+                    if (m.x > gridLeft + COLS * cellW + 50) {
+                        m.used = true;
+                        m.active = false;
+                    }
+                }
+            });
+
+            for (let r = 0; r < ROWS; r++) {
+                const laneZombies = zombies.filter(z => z.row === r && z.x < gridLeft + COLS * cellW + 12);
+                const hasTargetInLane = laneZombies.length > 0;
+
+                for (let c = 0; c < COLS; c++) {
+                    const plant = board[r][c];
+                    if (!plant) continue;
+
+                    plant.swayPhase += dt * 3.0;
+                    if (plant.recoil > 0) plant.recoil = Math.max(0, plant.recoil - dt * 5);
+
+                    const px = gridLeft + (c + 0.65) * cellW;
+                    const py = gridTop + (r + 0.45) * cellH;
+
+                    if (plant.type === 'mine') {
+                        if (plant.armTimer > 0) {
+                            plant.armTimer = Math.max(0, plant.armTimer - dt);
+                        } else {
+                            const stepped = laneZombies.find(z => Math.abs(z.x - (gridLeft + (c + 0.5) * cellW)) < cellW * 0.45);
+                            if (stepped) {
+                                sfx.playExplosion();
+                                shakeTimer = 0.25;
+                                emitParticles(px, py, '#38bdf8', 24);
+                                addPopup(px, py - 10, '💎 LEDAKAN KRISTAL!', '#7dd3fc');
+                                laneZombies.forEach(z => {
+                                    if (Math.abs(z.x - (gridLeft + (c + 0.5) * cellW)) < cellW * 0.9) {
+                                        z.hp -= 520;
+                                        z.flashTimer = 0.2;
+                                    }
+                                });
+                                board[r][c] = null;
+                                continue;
+                            }
+                        }
+                        continue;
+                    }
+
+                    if (plant.type === 'shield') continue;
+
+                    plant.actionTimer -= dt;
+
+                    if (plant.type === 'teratai') {
+                        if (plant.actionTimer <= 0) {
+                            for (let dr = -1; dr <= 1; dr++) {
+                                for (let dc = -1; dc <= 1; dc++) {
+                                    const ally = board[r + dr]?.[c + dc];
+                                    if (ally && ally.hp < ally.maxHp) {
+                                        ally.hp = Math.min(ally.maxHp, ally.hp + 45);
+                                        emitParticles(gridLeft + (c + dc + 0.5) * cellW, gridTop + (r + dr + 0.5) * cellH, '#86efac', 6);
+                                    }
+                                }
+                            }
+                            plant.recoil = 1.0;
+                            plant.actionTimer = 3.0;
+                        }
+                        continue;
+                    }
+
+                    if (plant.type === 'jamur') {
+                        laneZombies.forEach(z => {
+                            if (Math.abs(z.x - px) < cellW * 1.6) z.chillTimer = Math.max(z.chillTimer, 0.6);
+                        });
+                        continue;
+                    }
+
+                    if (plant.type === 'flame') {
+                        const burning = laneZombies.filter(z => z.x >= px - cellW * 0.2 && z.x <= px + cellW * 2.5);
+                        if (burning.length > 0 && plant.actionTimer <= 0) {
+                            burning.forEach(z => {
+                                z.hp -= 45;
+                                z.flashTimer = 0.14;
+                                emitParticles(z.x, py, '#fb923c', 8);
+                            });
+                            sfx.playShoot('plasma');
+                            plant.recoil = 1.0;
+                            plant.actionTimer = 0.9;
+                        }
+                        continue;
+                    }
+
+                    if (plant.type === 'storm') {
+                        const targets = zombies.filter(z => z.hp > 0 && z.x < gridLeft + COLS * cellW + 12);
+                        if (targets.length > 0 && plant.actionTimer <= 0) {
+                            const t = targets[Math.floor(Math.random() * targets.length)];
+                            const ty = gridTop + (t.row + 0.5) * cellH;
+                            t.hp -= 110;
+                            t.flashTimer = 0.2;
+                            bolts.push({ x1: px, y1: py, x2: t.x, y2: ty, life: 0.3 });
+                            emitParticles(t.x, ty, '#fde047', 14);
+                            sfx.playShoot('laser');
+                            plant.recoil = 1.0;
+                            plant.actionTimer = 2.2;
+                        }
+                        continue;
+                    }
+
+                    if (plant.type === 'sun' && plant.actionTimer <= 0) {
+                        spawnSunOrb(px - cellW * 0.22, py - 12, py + 12, 50);
+                        plant.recoil = 1.0;
+                        plant.actionTimer = 2.0;
+                    } else if (hasTargetInLane && plant.actionTimer <= 0) {
+                        if (plant.fusion === 'twin_plasma') {
+                            bullets.push({ row: r, x: px, y: py, vx: 370, vy: 0, dmg: 26, kind: 'gold_plasma' });
+                            setTimeout(() => {
+                                if (state === 'PLAYING' && board[r]?.[c]) {
+                                    bullets.push({ row: r, x: px, y: py, vx: 370, vy: 0, dmg: 26, kind: 'gold_plasma' });
+                                    sfx.playShoot('plasma');
+                                }
+                            }, 135);
+                            sfx.playShoot('plasma');
+                            plant.recoil = 1.0;
+                            plant.actionTimer = 1.25;
+                        } else if (plant.fusion === 'cryo_plasma_tri') {
+                            [-55, 0, 55].forEach(vy => {
+                                bullets.push({ row: r, x: px, y: py, vx: 350, vy, dmg: 24, kind: 'cryo_plasma' });
+                            });
+                            sfx.playShoot('cryo');
+                            plant.recoil = 1.0;
+                            plant.actionTimer = 1.45;
+                        } else if (plant.type === 'plasma') {
+                            bullets.push({ row: r, x: px, y: py, vx: 340, vy: 0, dmg: 25, kind: 'plasma' });
+                            sfx.playShoot('plasma');
+                            plant.recoil = 1.0;
+                            plant.actionTimer = 1.4;
+                        } else if (plant.type === 'kaktus') {
+                            bullets.push({ row: r, x: px, y: py, vx: 360, vy: 0, dmg: 40, kind: 'spike' });
+                            sfx.playShoot('plasma');
+                            plant.recoil = 1.0;
+                            plant.actionTimer = 1.3;
+                        } else if (plant.type === 'cryo') {
+                            bullets.push({ row: r, x: px, y: py, vx: 330, vy: 0, dmg: 22, kind: 'cryo' });
+                            sfx.playShoot('cryo');
+                            plant.recoil = 1.0;
+                            plant.actionTimer = 1.55;
+                        } else if (plant.type === 'laser') {
+                            const endX = gridLeft + COLS * cellW + 25;
+                            beams.push({ x1: px, y: py, x2: endX, life: 0.24 });
+                            laneZombies.forEach(z => {
+                                z.hp -= 58;
+                                z.flashTimer = 0.16;
+                                emitParticles(z.x, py, '#e879f9', 6);
+                            });
+                            sfx.playShoot('laser');
+                            plant.recoil = 1.0;
+                            plant.actionTimer = 2.05;
+                        }
+                    }
+                }
+            }
+
+            for (let i = bullets.length - 1; i >= 0; i--) {
+                const b = bullets[i];
+                b.x += b.vx * dt;
+                b.y += b.vy * dt;
+
+                if (b.x > canvas.width + 30 || b.y < 0 || b.y > canvas.height) {
+                    bullets.splice(i, 1);
+                    continue;
+                }
+
+                const bulletRow = Math.max(0, Math.min(ROWS - 1, Math.floor((b.y - gridTop) / cellH)));
+                const target = zombies.find(z => (z.row === b.row || z.row === bulletRow) && Math.abs(z.x - b.x) < cellW * 0.34);
+
+                if (target) {
+                    target.hp -= b.dmg;
+                    target.flashTimer = 0.11;
+
+                    if (b.kind === 'cryo' || b.kind === 'cryo_plasma') {
+                        target.chillTimer = 3.5;
+                    }
+
+                    const sparkColor =
+                        b.kind === 'cryo_plasma' ? '#22d3ee' :
+                        b.kind === 'cryo' ? '#38bdf8' :
+                        b.kind === 'gold_plasma' ? '#facc15' : '#4ade80';
+
+                    emitParticles(b.x, b.y, sparkColor, 7);
+                    sfx.playHit();
+                    bullets.splice(i, 1);
+                }
+            }
+
+            for (let i = beams.length - 1; i >= 0; i--) {
+                beams[i].life -= dt;
+                if (beams[i].life <= 0) beams.splice(i, 1);
+            }
+            for (let i = bolts.length - 1; i >= 0; i--) {
+                bolts[i].life -= dt;
+                if (bolts[i].life <= 0) bolts.splice(i, 1);
+            }
+            for (let i = craters.length - 1; i >= 0; i--) {
+                craters[i].alpha -= dt * 0.08;
+                if (craters[i].alpha <= 0) craters.splice(i, 1);
+            }
+
+            for (let i = zombies.length - 1; i >= 0; i--) {
+                const z = zombies[i];
+                if (z.chillTimer > 0) z.chillTimer = Math.max(0, z.chillTimer - dt);
+                if (z.flashTimer > 0) z.flashTimer = Math.max(0, z.flashTimer - dt);
+
+                if (z.hp <= 0) {
+                    killCount++;
+                    sfx.playZombieDown();
+                    emitParticles(z.x, gridTop + (z.row + 0.5) * cellH, '#a855f7', 16);
+                    zombies.splice(i, 1);
+                    continue;
+                }
+
+                const col = Math.floor((z.x - gridLeft) / cellW);
+                let blocker = null;
+                if (col >= 0 && col < COLS) {
+                    const candidate = board[z.row][col];
+                    if (candidate && candidate.type !== 'mine') {
+                        const centerX = gridLeft + (col + 0.5) * cellW;
+                        if (Math.abs(z.x - centerX) < cellW * 0.42) {
+                            blocker = candidate;
+                        }
+                    }
+                }
+
+                if (blocker) {
+                    z.biteTimer += dt;
+                    if (z.biteTimer >= 0.7) {
+                        z.biteTimer = 0;
+                        const biteDmg = z.kind === 'titan' ? 68 : 24;
+                        blocker.hp -= biteDmg;
+                        sfx.playHit();
+                        emitParticles(gridLeft + (blocker.col + 0.5) * cellW, gridTop + (z.row + 0.5) * cellH, '#f87171', 5);
+
+                        if (blocker.fusion === 'armor_fort') {
+                            z.hp -= 18;
+                            z.flashTimer = 0.1;
+                            emitParticles(z.x, gridTop + (z.row + 0.5) * cellH, '#38bdf8', 6);
+                        }
+
+                        if (blocker.hp <= 0) {
+                            board[blocker.row][blocker.col] = null;
+                        }
+                    }
+                } else {
+                    const chillMult = z.chillTimer > 0 ? 0.55 : 1.0;
+                    const moveSpeed = z.baseSpeed * chillMult;
+                    z.x -= moveSpeed * dt;
+                    z.stridePhase += dt * (moveSpeed * 0.25);
+                }
+
+                if (z.x <= gridLeft - cellW * 0.12) {
+                    const rowMower = mowers[z.row];
+                    if (rowMower && !rowMower.used && !rowMower.active) {
+                        rowMower.active = true;
+                        sfx.playMower();
+                        addPopup(rowMower.x + 25, gridTop + (z.row + 0.4) * cellH, '🚜 DRONE AKTIF!', '#38bdf8');
+                    } else if (z.x <= gridLeft - cellW * 0.45) {
+                        handleLevelDefeat();
+                        return;
+                    }
+                }
+            }
+
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const pt = particles[i];
+                pt.x += pt.vx * dt;
+                pt.y += pt.vy * dt;
+                pt.life -= dt;
+                if (pt.life <= 0) particles.splice(i, 1);
+            }
+            for (let i = popups.length - 1; i >= 0; i--) {
+                const pop = popups[i];
+                pop.y -= 28 * dt;
+                pop.life -= dt;
+                if (pop.life <= 0) popups.splice(i, 1);
+            }
+            ambientMotifs.forEach(m => {
+                m.x += m.vx * dt;
+                m.y += m.vy * dt;
+                m.phase += dt * 3;
+                if (m.x < 0) m.x = canvas.width;
+                if (m.x > canvas.width) m.x = 0;
+                if (m.y < 0) m.y = canvas.height;
+                if (m.y > canvas.height) m.y = 0;
+            });
+        }
+
+        function handleLevelVictory() {
+            state = 'VICTORY';
+            sfx.playVictory();
+            hudWaveBar.style.width = '100%';
+
+            if (currentLevel.id < LEVEL_CONFIGS.length && profile.maxLevelUnlocked <= currentLevel.id) {
+                profile.maxLevelUnlocked = currentLevel.id + 1;
+            }
+
+            const newPlantId = currentLevel.unlockPlant;
+            let unlockedFresh = false;
+            if (newPlantId && !profile.unlockedPlants.includes(newPlantId)) {
+                profile.unlockedPlants.push(newPlantId);
+                unlockedFresh = true;
+            }
+            if (currentLevel.unlockCryoFusion && !profile.cryoFusionUnlocked) {
+                profile.cryoFusionUnlocked = true;
+                unlockedFresh = true;
+            }
+            writeSave();
+
+            const rewardBox = document.getElementById('reward-card');
+            if (newPlantId) {
+                const spec = PLANT_CATALOG[newPlantId];
+                rewardBox.classList.remove('hidden');
+                document.getElementById('reward-emoji').textContent = spec.icon;
+                document.getElementById('reward-title').textContent = `${spec.name} (${spec.cost} ☀️)`;
+                document.getElementById('reward-desc').textContent = currentLevel.unlockNote;
+            } else {
+                rewardBox.classList.remove('hidden');
+                document.getElementById('reward-emoji').textContent = '👑';
+                document.getElementById('reward-title').textContent = 'JUARA TAMAN PENJAGA!';
+                document.getElementById('reward-desc').textContent = currentLevel.unlockNote;
+            }
+
+            document.getElementById('victory-heading').textContent = `LEVEL ${currentLevel.id} SELESAI!`;
+            document.getElementById('victory-subtext').textContent = unlockedFresh
+                ? 'Menang Gelombang ke-5 membuka kekuatan baru untuk koleksimu!'
+                : `Semua 5 Gelombang di ${currentLevel.name} berhasil ditaklukkan!`;
+
+            const btnNext = document.getElementById('btn-next-level');
+            if (currentLevel.id < LEVEL_CONFIGS.length) {
+                btnNext.textContent = `LANJUT LEVEL ${currentLevel.id + 1} ➡️`;
+                btnNext.onclick = () => initLevel(currentLevel.id + 1);
+            } else {
+                btnNext.textContent = `MAIN ULANG LEVEL ${LEVEL_CONFIGS.length} 🔄`;
+                btnNext.onclick = () => initLevel(LEVEL_CONFIGS.length);
+            }
+
+            victoryModal.classList.remove('hidden-modal');
+        }
+
+        function handleLevelDefeat() {
+            state = 'DEFEAT';
+            sfx.playDefeat();
+            document.getElementById('stat-kills').textContent = killCount;
+            document.getElementById('stat-fusions').textContent = fusionCount;
+            defeatModal.classList.remove('hidden-modal');
+        }
+
+        // ==========================================
+        // 9. 2D CANVAS RENDERING
+        // ==========================================
+        function drawScene() {
+            if (!ctx || canvas.width <= 0 || canvas.height <= 0) return;
+            if (!Array.isArray(board) || board.length !== ROWS) {
+                resetGardenEntities();
+            }
+
+            ctx.save();
+            if (shakeTimer > 0) {
+                const mag = shakeTimer * 16;
+                ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
+            }
+
+            // Sky & level atmosphere
+            const bgGrad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+            bgGrad.addColorStop(0, currentLevel.skyTop);
+            bgGrad.addColorStop(1, currentLevel.skyBottom);
+            ctx.fillStyle = bgGrad;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            if (currentLevel.stars) {
+                ctx.fillStyle = 'rgba(255,255,255,0.65)';
+                for (let s = 0; s < 24; s++) {
+                    const sx = (s * 97) % canvas.width;
+                    const sy = (s * 43) % (canvas.height * 0.45);
+                    ctx.beginPath();
+                    ctx.arc(sx, sy, (s % 2) + 1, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+
+            // Left wooden fence
+            const fenceW = Math.max(14, gridLeft * 0.24);
+            ctx.fillStyle = '#78350f';
+            ctx.fillRect(2, gridTop - 4, fenceW, ROWS * cellH + 8);
+            ctx.fillStyle = '#92400e';
+            for (let r = 0; r < ROWS; r++) {
+                const fy = gridTop + r * cellH + 4;
+                ctx.fillRect(4, fy, fenceW - 4, cellH - 8);
+                ctx.strokeStyle = '#451a03';
+                ctx.lineWidth = 1.5;
+                ctx.strokeRect(4, fy, fenceW - 4, cellH - 8);
+            }
+
+            // Right zombie arrival path
+            const roadX = gridLeft + COLS * cellW;
+            ctx.fillStyle = currentLevel.roadColor;
+            ctx.fillRect(roadX, gridTop, Math.max(0, canvas.width - roadX), ROWS * cellH);
+            ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+            ctx.setLineDash([8, 8]);
+            ctx.beginPath();
+            ctx.moveTo(roadX + 8, gridTop);
+            ctx.lineTo(roadX + 8, gridTop + ROWS * cellH);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Visible 5x9 garden grid
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    const x = gridLeft + c * cellW;
+                    const y = gridTop + r * cellH;
+                    const isEven = (r + c) % 2 === 0;
+
+                    ctx.fillStyle = isEven ? currentLevel.grassA : currentLevel.grassB;
+                    ctx.fillRect(x, y, cellW, cellH);
+
+                    ctx.fillStyle = 'rgba(255,255,255,0.05)';
+                    ctx.fillRect(x + cellW * 0.2, y + cellH * 0.25, 3, 7);
+                    ctx.fillRect(x + cellW * 0.72, y + cellH * 0.65, 3, 7);
+
+                    ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+                    ctx.lineWidth = 1;
+                    ctx.strokeRect(x, y, cellW, cellH);
+
+                    if (hoveredTile && hoveredTile.r === r && hoveredTile.c === c && activeTool) {
+                        const occupant = board[r][c];
+                        const fusible = occupant && getFusionOutcome(occupant, activeTool);
+                        if (fusible) {
+                            ctx.fillStyle = 'rgba(250, 204, 21, 0.34)';
+                            ctx.strokeStyle = '#facc15';
+                        } else if (!occupant || activeTool === 'shovel' || PLANT_CATALOG[activeTool]?.instant) {
+                            ctx.fillStyle = 'rgba(52, 211, 153, 0.28)';
+                            ctx.strokeStyle = '#34d399';
+                        } else {
+                            ctx.fillStyle = 'rgba(244, 63, 94, 0.26)';
+                            ctx.strokeStyle = '#f43f5e';
+                        }
+                        ctx.fillRect(x + 2, y + 2, cellW - 4, cellH - 4);
+                        ctx.lineWidth = 2.5;
+                        ctx.strokeRect(x + 2, y + 2, cellW - 4, cellH - 4);
+                    }
+                }
+            }
+
+            // Cherry bomb craters
+            craters.forEach(cr => {
+                const grad = ctx.createRadialGradient(cr.x, cr.y, 4, cr.x, cr.y, cr.radius);
+                grad.addColorStop(0, `rgba(15, 23, 42, ${cr.alpha})`);
+                grad.addColorStop(1, 'rgba(15, 23, 42, 0)');
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.arc(cr.x, cr.y, cr.radius, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            // Lawnmowers
+            mowers.forEach(m => {
+                if (m.used) return;
+                const my = gridTop + (m.row + 0.5) * cellH;
+                drawLawnmower(m.x, my, m.active, m.wheelSpin);
+            });
+
+            // Plants on grid
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    const plant = board[r][c];
+                    if (!plant) continue;
+                    const cx = gridLeft + (c + 0.5) * cellW;
+                    const cy = gridTop + (r + 0.5) * cellH;
+                    drawPlant(plant, cx, cy);
+                }
+            }
+
+            // Lightning bolts
+            bolts.forEach(bt => {
+                ctx.save();
+                ctx.strokeStyle = `rgba(253, 224, 71, ${Math.min(1, bt.life * 4)})`;
+                ctx.lineWidth = 3;
+                ctx.shadowColor = '#fde047';
+                ctx.shadowBlur = 12;
+                ctx.beginPath();
+                ctx.moveTo(bt.x1, bt.y1);
+                const segs = 6;
+                for (let s = 1; s < segs; s++) {
+                    const t = s / segs;
+                    const jitter = (s % 2 === 0 ? 1 : -1) * 14;
+                    ctx.lineTo(bt.x1 + (bt.x2 - bt.x1) * t + jitter, bt.y1 + (bt.y2 - bt.y1) * t);
+                }
+                ctx.lineTo(bt.x2, bt.y2);
+                ctx.stroke();
+                ctx.restore();
+            });
+
+            // Laser beams
+            beams.forEach(bm => {
+                const alpha = Math.min(1, bm.life * 4.5);
+                ctx.save();
+                ctx.strokeStyle = `rgba(217, 70, 239, ${alpha * 0.45})`;
+                ctx.lineWidth = 15;
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                ctx.moveTo(bm.x1, bm.y);
+                ctx.lineTo(bm.x2, bm.y);
+                ctx.stroke();
+
+                ctx.strokeStyle = `rgba(255, 255, 255, ${alpha})`;
+                ctx.lineWidth = 4.5;
+                ctx.beginPath();
+                ctx.moveTo(bm.x1, bm.y);
+                ctx.lineTo(bm.x2, bm.y);
+                ctx.stroke();
+                ctx.restore();
+            });
+
+            // Projectiles
+            bullets.forEach(b => {
+                ctx.save();
+                if (b.kind === 'cryo_plasma') {
+                    ctx.fillStyle = '#67e8f9';
+                    ctx.shadowColor = '#22d3ee';
+                    ctx.shadowBlur = 12;
+                } else if (b.kind === 'cryo') {
+                    ctx.fillStyle = '#38bdf8';
+                    ctx.shadowColor = '#0284c7';
+                    ctx.shadowBlur = 10;
+                } else if (b.kind === 'spike') {
+                    ctx.fillStyle = '#bef264';
+                    ctx.shadowColor = '#65a30d';
+                    ctx.shadowBlur = 8;
+                } else if (b.kind === 'gold_plasma') {
+                    ctx.fillStyle = '#fde047';
+                    ctx.shadowColor = '#f59e0b';
+                    ctx.shadowBlur = 12;
+                } else {
+                    ctx.fillStyle = '#4ade80';
+                    ctx.shadowColor = '#10b981';
+                    ctx.shadowBlur = 10;
+                }
+                ctx.beginPath();
+                ctx.arc(b.x, b.y, 7.5, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            });
+
+            // Zombies sorted by row
+            const sortedZombies = [...zombies].sort((a, b) => a.row - b.row);
+            sortedZombies.forEach(z => {
+                const zy = gridTop + (z.row + 0.5) * cellH;
+                drawZombie(z, z.x, zy);
+            });
+
+            // Particles & floating text
+            particles.forEach(pt => {
+                ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+                ctx.fillStyle = pt.color;
+                ctx.beginPath();
+                ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+                ctx.fill();
+            });
+            ctx.globalAlpha = 1;
+
+            popups.forEach(pop => {
+                ctx.globalAlpha = Math.min(1, pop.life);
+                ctx.font = 'bold 13px Fredoka, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillStyle = '#020617';
+                ctx.fillText(pop.text, pop.x + 1, pop.y + 1);
+                ctx.fillStyle = pop.color;
+                ctx.fillText(pop.text, pop.x, pop.y);
+            });
+            ctx.globalAlpha = 1;
+
+            // Sun orbs on top layer
+            sunOrbs.forEach(orb => drawSunOrb(orb));
+
+            // Ambient fireflies / motes
+            ambientMotifs.forEach(m => {
+                const a = 0.2 + Math.abs(Math.sin(m.phase)) * 0.45;
+                ctx.fillStyle = currentLevel.boss ? `rgba(217, 70, 239, ${a})` : `rgba(250, 204, 21, ${a})`;
+                ctx.beginPath();
+                ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            ctx.restore();
+        }
+
+        function drawLawnmower(x, y, active, spin) {
+            const s = Math.min(cellW, cellH) * 0.34;
+            ctx.save();
+            ctx.translate(x, y);
+
+            ctx.fillStyle = 'rgba(0,0,0,0.35)';
+            ctx.beginPath();
+            ctx.ellipse(0, s * 0.65, s * 0.9, s * 0.25, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = active ? '#f59e0b' : '#ef4444';
+            ctx.strokeStyle = '#7f1d1d';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.roundRect(-s * 0.85, -s * 0.35, s * 1.7, s * 0.75, 6);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = '#cbd5e1';
+            ctx.fillRect(-s * 0.35, -s * 0.6, s * 0.7, s * 0.3);
+
+            [-s * 0.5, s * 0.5].forEach(wx => {
+                ctx.fillStyle = '#1e293b';
+                ctx.beginPath();
+                ctx.arc(wx, s * 0.45, s * 0.28, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#94a3b8';
+                ctx.beginPath();
+                ctx.arc(wx, s * 0.45, s * 0.11, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            ctx.restore();
+        }
+
+        // ==========================================
+        // REALISTIC RENDERING HELPERS
+        // ==========================================
+        const TAU = Math.PI * 2;
+
+        function softShadow(x, y, rx, ry, alpha) {
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.scale(1, ry / rx);
+            const g = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
+            g.addColorStop(0, `rgba(0,0,0,${alpha})`);
+            g.addColorStop(0.7, `rgba(0,0,0,${alpha * 0.55})`);
+            g.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.arc(0, 0, rx, 0, TAU);
+            ctx.fill();
+            ctx.restore();
+        }
+
+        function specular(x, y, rad) {
+            ctx.fillStyle = 'rgba(255,255,255,0.5)';
+            ctx.beginPath();
+            ctx.ellipse(x, y, rad, rad * 0.6, -0.5, 0, TAU);
+            ctx.fill();
+        }
+
+        function drawStem(x0, y0, x1, y1, w, light, dark) {
+            const g = ctx.createLinearGradient(x0 - w, 0, x0 + w, 0);
+            g.addColorStop(0, dark);
+            g.addColorStop(0.45, light);
+            g.addColorStop(1, dark);
+            ctx.strokeStyle = g;
+            ctx.lineWidth = w;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(x0, y0);
+            ctx.quadraticCurveTo((x0 + x1) / 2 + w * 0.25, (y0 + y1) / 2, x1, y1);
+            ctx.stroke();
+        }
+
+        // Leaf drawn along +x from origin
+        function drawLeaf(len, wid, light, dark) {
+            const g = ctx.createLinearGradient(0, -wid, 0, wid);
+            g.addColorStop(0, light);
+            g.addColorStop(1, dark);
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.bezierCurveTo(len * 0.3, -wid * 1.1, len * 0.75, -wid * 0.9, len, 0);
+            ctx.bezierCurveTo(len * 0.75, wid * 0.9, len * 0.3, wid * 1.1, 0, 0);
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(20,83,45,0.55)';
+            ctx.lineWidth = Math.max(1, wid * 0.12);
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(len * 0.92, 0);
+            ctx.stroke();
+        }
+
+        function leafAt(x, y, angle, len, wid, light, dark) {
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.rotate(angle);
+            drawLeaf(len, wid, light, dark);
+            ctx.restore();
+        }
+
+        function drawPlant(plant, cx, cy) {
+            const r = Math.min(cellW, cellH) * 0.37;
+            const sway = Math.sin(plant.swayPhase) * 2.5;
+            const recoilOffset = plant.recoil * 5;
+
+            ctx.save();
+            ctx.translate(cx - recoilOffset, cy);
+
+            softShadow(0, r * 0.85, r * 0.85, r * 0.24, 0.42);
+
+            // Fusion auras
+            if (plant.fusion === 'twin_plasma') {
+                const pulse = 1 + Math.sin(globalClock * 7) * 0.08;
+                ctx.strokeStyle = 'rgba(250, 204, 21, 0.8)';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.arc(0, 0, r * 1.12 * pulse, 0, TAU);
+                ctx.stroke();
+            } else if (plant.fusion === 'armor_fort') {
+                const pulse = 1 + Math.sin(globalClock * 6) * 0.06;
+                ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.arc(0, 0, r * 1.14 * pulse, 0, TAU);
+                ctx.stroke();
+            } else if (plant.fusion === 'cryo_plasma_tri') {
+                const pulse = 1 + Math.sin(globalClock * 7) * 0.08;
+                ctx.strokeStyle = 'rgba(34, 211, 238, 0.85)';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.arc(0, 0, r * 1.15 * pulse, 0, TAU);
+                ctx.stroke();
+            }
+
+            switch (plant.type) {
+                case 'sun': drawSunflower(plant, r, sway); break;
+                case 'plasma':
+                case 'cryo': drawPeaPlant(plant, r, sway); break;
+                case 'shield': drawWallnut(plant, r); break;
+                case 'laser': drawCrystalOrb(plant, r); break;
+                case 'mine': drawShardMine(plant, r); break;
+                case 'kaktus': drawCactus(plant, r, sway); break;
+                case 'flame': drawFlameLily(plant, r, sway); break;
+                case 'teratai': drawLotus(plant, r, sway); break;
+                case 'jamur': drawMushroom(plant, r, sway); break;
+                case 'storm': drawTeslaTower(plant, r, sway); break;
+            }
+
+            if (plant.hp < plant.maxHp) {
+                const bw = r * 1.3;
+                ctx.fillStyle = 'rgba(15,23,42,0.85)';
+                ctx.fillRect(-bw / 2, r * 0.95, bw, 4);
+                const hpRatio = Math.max(0, plant.hp / plant.maxHp);
+                ctx.fillStyle = hpRatio > 0.5 ? '#22c55e' : hpRatio > 0.25 ? '#eab308' : '#ef4444';
+                ctx.fillRect(-bw / 2, r * 0.95, bw * hpRatio, 4);
+            }
+
+            ctx.restore();
+        }
+
+        function drawSunflower(plant, r, sway) {
+            const ready = plant.actionTimer < 0.45;
+            const hx = sway * 0.5;
+            const hy = -r * 0.15;
+
+            drawStem(0, r * 0.8, hx, hy + r * 0.4, r * 0.14, '#4ade80', '#14532d');
+            leafAt(sway * 0.3, r * 0.5, -0.55, r * 0.62, r * 0.2, '#86efac', '#15803d');
+            leafAt(sway * 0.3, r * 0.5, Math.PI + 0.55, r * 0.62, r * 0.2, '#86efac', '#15803d');
+
+            ctx.save();
+            if (ready) {
+                ctx.shadowColor = '#fde047';
+                ctx.shadowBlur = 18;
+            }
+            const rings = [
+                { n: 14, len: r * 0.88, w: r * 0.2, c0: '#fef9c3', c1: '#eab308', off: 0 },
+                { n: 14, len: r * 0.72, w: r * 0.18, c0: '#fde68a', c1: '#f59e0b', off: Math.PI / 14 }
+            ];
+            ctx.translate(hx, hy);
+            rings.forEach(ring => {
+                for (let i = 0; i < ring.n; i++) {
+                    const a = (i / ring.n) * TAU + ring.off + Math.sin(plant.swayPhase * 0.5) * 0.03;
+                    ctx.save();
+                    ctx.rotate(a);
+                    const g = ctx.createLinearGradient(r * 0.2, 0, ring.len, 0);
+                    g.addColorStop(0, ring.c0);
+                    g.addColorStop(1, ring.c1);
+                    ctx.fillStyle = g;
+                    ctx.beginPath();
+                    ctx.moveTo(r * 0.2, 0);
+                    ctx.bezierCurveTo(ring.len * 0.45, -ring.w, ring.len, -ring.w * 0.5, ring.len, 0);
+                    ctx.bezierCurveTo(ring.len, ring.w * 0.5, ring.len * 0.45, ring.w, r * 0.2, 0);
+                    ctx.fill();
+                    ctx.strokeStyle = 'rgba(180,83,9,0.35)';
+                    ctx.lineWidth = 0.8;
+                    ctx.beginPath();
+                    ctx.moveTo(r * 0.25, 0);
+                    ctx.lineTo(ring.len * 0.85, 0);
+                    ctx.stroke();
+                    ctx.restore();
+                }
+            });
+            ctx.restore();
+
+            // Seed disc with Fibonacci spiral pattern
+            const disc = ctx.createRadialGradient(hx - r * 0.12, hy - r * 0.12, r * 0.05, hx, hy, r * 0.44);
+            disc.addColorStop(0, '#a16207');
+            disc.addColorStop(0.6, '#5b2a0a');
+            disc.addColorStop(1, '#2a1205');
+            ctx.fillStyle = disc;
+            ctx.beginPath();
+            ctx.arc(hx, hy, r * 0.44, 0, TAU);
+            ctx.fill();
+            for (let i = 1; i <= 46; i++) {
+                const ang = i * 2.39996;
+                const rad = Math.sqrt(i / 46) * r * 0.4;
+                ctx.fillStyle = i % 3 === 0 ? '#1c1917' : '#78350f';
+                ctx.beginPath();
+                ctx.arc(hx + Math.cos(ang) * rad, hy + Math.sin(ang) * rad, r * 0.028, 0, TAU);
+                ctx.fill();
+            }
+            specular(hx - r * 0.16, hy - r * 0.18, r * 0.08);
+        }
+
+        function drawBarrel(len, thick, pal) {
+            const g = ctx.createLinearGradient(0, -thick / 2, 0, thick / 2);
+            g.addColorStop(0, pal.l);
+            g.addColorStop(0.5, pal.m);
+            g.addColorStop(1, pal.d);
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.roundRect(0, -thick / 2, len, thick, thick * 0.35);
+            ctx.fill();
+            ctx.fillStyle = 'rgba(255,255,255,0.35)';
+            ctx.fillRect(len * 0.1, -thick * 0.32, len * 0.6, thick * 0.14);
+            ctx.fillStyle = pal.d;
+            ctx.beginPath();
+            ctx.ellipse(len, 0, thick * 0.22, thick / 2, 0, 0, TAU);
+            ctx.fill();
+            ctx.fillStyle = '#020617';
+            ctx.beginPath();
+            ctx.ellipse(len + thick * 0.04, 0, thick * 0.12, thick * 0.3, 0, 0, TAU);
+            ctx.fill();
+        }
+
+        function drawPeaPlant(plant, r, sway) {
+            const isCryo = plant.type === 'cryo' || plant.fusion === 'cryo_plasma_tri';
+            const isTwin = plant.fusion === 'twin_plasma';
+            const isTri = plant.fusion === 'cryo_plasma_tri';
+            const pal = isCryo ? { l: '#e0f2fe', m: '#38bdf8', d: '#075985', b: '#67e8f9' }
+                : isTwin ? { l: '#fef9c3', m: '#eab308', d: '#713f12', b: '#fde047' }
+                : { l: '#bbf7d0', m: '#22c55e', d: '#14532d', b: '#4ade80' };
+
+            const hx = sway * 0.5;
+            const hy = -r * 0.18;
+            const hr = r * 0.5;
+
+            drawStem(0, r * 0.8, hx, hy + hr * 0.6, r * 0.13,
+                isCryo ? '#7dd3fc' : '#4ade80', isCryo ? '#0c4a6e' : '#14532d');
+            leafAt(sway * 0.2, r * 0.55, Math.PI + 0.5, r * 0.5, r * 0.18, pal.b, pal.d);
+
+            // Barrels (behind head)
+            const barrelLen = r * 0.62;
+            const barrelThick = r * 0.24;
+            const offsets = isTri ? [-0.38, 0, 0.38] : isTwin ? [-0.14, 0.14] : [0];
+            offsets.forEach(v => {
+                ctx.save();
+                ctx.translate(hx + hr * 0.55, hy);
+                if (isTri) ctx.rotate(v);
+                else ctx.translate(0, v * r);
+                drawBarrel(barrelLen, barrelThick, pal);
+                ctx.restore();
+            });
+
+            // Head sphere
+            const hg = ctx.createRadialGradient(hx - hr * 0.35, hy - hr * 0.4, hr * 0.1, hx, hy, hr);
+            hg.addColorStop(0, pal.l);
+            hg.addColorStop(0.45, pal.m);
+            hg.addColorStop(1, pal.d);
+            ctx.fillStyle = hg;
+            ctx.beginPath();
+            ctx.arc(hx, hy, hr, 0, TAU);
+            ctx.fill();
+            ctx.fillStyle = 'rgba(20,83,45,0.22)';
+            [[0.2, 0.3], [-0.25, 0.2], [0.05, -0.3]].forEach(([dx, dy]) => {
+                ctx.beginPath();
+                ctx.arc(hx + dx * hr, hy + dy * hr, hr * 0.08, 0, TAU);
+                ctx.fill();
+            });
+            specular(hx - hr * 0.3, hy - hr * 0.38, hr * 0.22);
+
+            if (isCryo) {
+                ctx.fillStyle = 'rgba(255,255,255,0.85)';
+                [-2.5, -2.0, -1.4, -0.9].forEach(ang => {
+                    const px = hx + Math.cos(ang) * hr * 0.85;
+                    const py = hy + Math.sin(ang) * hr * 0.85;
+                    ctx.beginPath();
+                    ctx.moveTo(px, py);
+                    ctx.lineTo(px + Math.cos(ang + 0.6) * r * 0.1, py + Math.sin(ang + 0.6) * r * 0.1);
+                    ctx.lineTo(px + Math.cos(ang - 0.6) * r * 0.1, py + Math.sin(ang - 0.6) * r * 0.1);
+                    ctx.closePath();
+                    ctx.fill();
+                });
+            }
+        }
+
+        function drawWallnut(plant, r) {
+            const isFort = plant.fusion === 'armor_fort';
+            const ratio = plant.hp / plant.maxHp;
+            const rx = r * 0.62;
+            const ry = r * 0.76;
+
+            const g = ctx.createRadialGradient(-rx * 0.35, -ry * 0.4, rx * 0.1, 0, 0, ry * 1.1);
+            if (isFort) {
+                g.addColorStop(0, '#e0f2fe');
+                g.addColorStop(0.5, '#38bdf8');
+                g.addColorStop(1, '#075985');
+            } else {
+                g.addColorStop(0, '#e7b98a');
+                g.addColorStop(0.5, '#a16207');
+                g.addColorStop(1, '#422006');
+            }
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, rx, ry, 0, 0, TAU);
+            ctx.fill();
+
+            // Shell texture
+            ctx.strokeStyle = isFort ? 'rgba(12,74,110,0.45)' : 'rgba(69,26,3,0.45)';
+            ctx.lineWidth = 1.2;
+            [[-0.3, -0.55, -0.1, 0.2], [0.2, -0.6, 0.3, -0.1], [-0.05, 0.1, 0.25, 0.5], [0.35, 0.2, 0.2, 0.6]]
+                .forEach(([x0, y0, x1, y1]) => {
+                    ctx.beginPath();
+                    ctx.moveTo(x0 * rx, y0 * ry);
+                    ctx.quadraticCurveTo((x0 + x1) / 2 * rx + rx * 0.1, (y0 + y1) / 2 * ry, x1 * rx, y1 * ry);
+                    ctx.stroke();
+                });
+            specular(-rx * 0.35, -ry * 0.45, rx * 0.22);
+
+            if (isFort) {
+                ctx.strokeStyle = '#cbd5e1';
+                ctx.lineWidth = 3;
+                [-0.25, 0.3].forEach(by => {
+                    ctx.beginPath();
+                    ctx.moveTo(-rx * 0.98, by * ry);
+                    ctx.quadraticCurveTo(0, by * ry + ry * 0.1, rx * 0.98, by * ry);
+                    ctx.stroke();
+                });
+                const rivetG = ctx.createRadialGradient(0, 0, 0, 0, 0, 3);
+                rivetG.addColorStop(0, '#f8fafc');
+                rivetG.addColorStop(1, '#64748b');
+                [[-0.6, -0.25], [0, -0.25], [0.6, -0.25], [-0.6, 0.3], [0, 0.3], [0.6, 0.3]].forEach(([dx, dy]) => {
+                    ctx.fillStyle = rivetG;
+                    ctx.beginPath();
+                    ctx.arc(dx * rx, dy * ry, r * 0.04, 0, TAU);
+                    ctx.fill();
+                });
+            }
+
+            if (ratio < 0.68) {
+                ctx.strokeStyle = '#2a1205';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(-r * 0.3, r * 0.15);
+                ctx.lineTo(0, r * 0.32);
+                ctx.lineTo(r * 0.28, r * 0.18);
+                if (ratio < 0.35) {
+                    ctx.moveTo(-r * 0.15, -r * 0.45);
+                    ctx.lineTo(r * 0.12, -r * 0.1);
+                }
+                ctx.stroke();
+            }
+        }
+
+        function drawCrystalOrb(plant, r) {
+            const pulse = 1 + Math.sin(globalClock * 8) * 0.06;
+
+            const sg = ctx.createLinearGradient(-r * 0.08, 0, r * 0.08, 0);
+            sg.addColorStop(0, '#3b0764');
+            sg.addColorStop(0.5, '#a855f7');
+            sg.addColorStop(1, '#3b0764');
+            ctx.fillStyle = sg;
+            ctx.fillRect(-r * 0.07, -r * 0.2, r * 0.14, r * 1.0);
+
+            ctx.save();
+            ctx.shadowColor = '#e879f9';
+            ctx.shadowBlur = 18;
+            const og = ctx.createRadialGradient(-r * 0.15, -r * 0.4, r * 0.05, 0, -r * 0.2, r * 0.5 * pulse);
+            og.addColorStop(0, '#fdf4ff');
+            og.addColorStop(0.35, '#e879f9');
+            og.addColorStop(0.8, '#86198f');
+            og.addColorStop(1, '#4a044e');
+            ctx.fillStyle = og;
+            ctx.beginPath();
+            ctx.arc(0, -r * 0.2, r * 0.48 * pulse, 0, TAU);
+            ctx.fill();
+            ctx.restore();
+
+            ctx.strokeStyle = 'rgba(253,244,255,0.5)';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.arc(0, -r * 0.2, r * 0.36 * pulse, -2.2, -0.8);
+            ctx.stroke();
+            specular(-r * 0.18, -r * 0.38, r * 0.09);
+        }
+
+        function drawShardMine(plant, r) {
+            const armed = plant.armTimer <= 0;
+            const top = armed ? -r * 0.6 : -r * 0.25;
+
+            const g = ctx.createLinearGradient(-r * 0.5, 0, r * 0.5, r * 0.35);
+            if (armed) {
+                g.addColorStop(0, '#e0f2fe');
+                g.addColorStop(0.5, '#06b6d4');
+                g.addColorStop(1, '#164e63');
+            } else {
+                g.addColorStop(0, '#94a3b8');
+                g.addColorStop(1, '#1e293b');
+            }
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.moveTo(0, top);
+            ctx.lineTo(r * 0.5, r * 0.35);
+            ctx.lineTo(0, r * 0.5);
+            ctx.lineTo(-r * 0.5, r * 0.35);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(0, top);
+            ctx.lineTo(0, r * 0.5);
+            ctx.moveTo(-r * 0.5, r * 0.35);
+            ctx.lineTo(r * 0.5, r * 0.35);
+            ctx.stroke();
+
+            if (armed) {
+                ctx.save();
+                ctx.fillStyle = Math.sin(globalClock * 12) > 0 ? '#f43f5e' : '#fef08a';
+                ctx.shadowColor = ctx.fillStyle;
+                ctx.shadowBlur = 8;
+                ctx.beginPath();
+                ctx.arc(0, -r * 0.58, 4, 0, TAU);
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        function drawCactus(plant, r, sway) {
+            const bx = sway * 0.3;
+            const w = r * 0.56;
+            const h = r * 1.25;
+            const top = -r * 0.6;
+
+            // Arms (behind body)
+            ctx.strokeStyle = '#14532d';
+            ctx.lineCap = 'round';
+            ctx.lineWidth = w * 0.5;
+            ctx.beginPath();
+            ctx.moveTo(bx - w * 0.3, r * 0.15);
+            ctx.lineTo(bx - w * 0.85, r * 0.15);
+            ctx.lineTo(bx - w * 0.85, -r * 0.2);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(bx + w * 0.3, r * 0.0);
+            ctx.lineTo(bx + w * 0.85, r * 0.0);
+            ctx.lineTo(bx + w * 0.85, -r * 0.35);
+            ctx.stroke();
+            ctx.strokeStyle = '#22c55e';
+            ctx.lineWidth = w * 0.42;
+            ctx.beginPath();
+            ctx.moveTo(bx - w * 0.3, r * 0.15);
+            ctx.lineTo(bx - w * 0.85, r * 0.15);
+            ctx.lineTo(bx - w * 0.85, -r * 0.2);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(bx + w * 0.3, r * 0.0);
+            ctx.lineTo(bx + w * 0.85, r * 0.0);
+            ctx.lineTo(bx + w * 0.85, -r * 0.35);
+            ctx.stroke();
+
+            // Body with cylindrical shading
+            const g = ctx.createLinearGradient(bx - w / 2, 0, bx + w / 2, 0);
+            g.addColorStop(0, '#14532d');
+            g.addColorStop(0.35, '#4ade80');
+            g.addColorStop(0.6, '#22c55e');
+            g.addColorStop(1, '#052e16');
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.roundRect(bx - w / 2, top, w, h, w * 0.5);
+            ctx.fill();
+
+            // Ribs
+            ctx.strokeStyle = 'rgba(5,46,22,0.5)';
+            ctx.lineWidth = 1.2;
+            [-0.22, 0, 0.22].forEach(k => {
+                ctx.beginPath();
+                ctx.moveTo(bx + k * w, top + r * 0.1);
+                ctx.lineTo(bx + k * w * 1.1, top + h - r * 0.1);
+                ctx.stroke();
+            });
+
+            // Spines
+            ctx.strokeStyle = '#f0fdf4';
+            ctx.lineWidth = 1;
+            for (let i = 0; i < 9; i++) {
+                const y = top + (i + 0.5) * h / 9;
+                ctx.beginPath();
+                ctx.moveTo(bx - w * 0.45, y);
+                ctx.lineTo(bx - w * 0.45 - 3, y - 1.5);
+                ctx.moveTo(bx + w * 0.45, y);
+                ctx.lineTo(bx + w * 0.45 + 3, y - 1.5);
+                ctx.stroke();
+            }
+
+            // Flower on top
+            const fx = bx;
+            const fy = top - r * 0.02;
+            for (let i = 0; i < 5; i++) {
+                const a = (i / 5) * TAU;
+                const pg = ctx.createRadialGradient(fx, fy, 1, fx + Math.cos(a) * r * 0.14, fy + Math.sin(a) * r * 0.14, r * 0.14);
+                pg.addColorStop(0, '#fbcfe8');
+                pg.addColorStop(1, '#db2777');
+                ctx.fillStyle = pg;
+                ctx.beginPath();
+                ctx.arc(fx + Math.cos(a) * r * 0.1, fy + Math.sin(a) * r * 0.1, r * 0.1, 0, TAU);
+                ctx.fill();
+            }
+            ctx.fillStyle = '#fde047';
+            ctx.beginPath();
+            ctx.arc(fx, fy, r * 0.06, 0, TAU);
+            ctx.fill();
+        }
+
+        function drawFlameLily(plant, r, sway) {
+            const fx = sway * 0.3;
+            const flick = Math.sin(globalClock * 13) * r * 0.04;
+
+            drawStem(0, r * 0.8, fx, -r * 0.1, r * 0.12, '#84cc16', '#365314');
+            leafAt(sway * 0.2, r * 0.55, Math.PI + 0.5, r * 0.5, r * 0.16, '#a3e635', '#3f6212');
+            leafAt(sway * 0.2, r * 0.6, -0.5, r * 0.5, r * 0.16, '#a3e635', '#3f6212');
+
+            const og = ctx.createLinearGradient(0, -r * 0.95, 0, r * 0.2);
+            og.addColorStop(0, '#fef9c3');
+            og.addColorStop(0.3, '#fde047');
+            og.addColorStop(0.7, '#f97316');
+            og.addColorStop(1, '#7c2d12');
+            ctx.save();
+            ctx.shadowColor = '#f97316';
+            ctx.shadowBlur = 10;
+            ctx.fillStyle = og;
+            ctx.beginPath();
+            ctx.moveTo(fx - r * 0.45, r * 0.1);
+            ctx.bezierCurveTo(fx - r * 0.55, -r * 0.4, fx - r * 0.2, -r * 0.6 + flick, fx, -r * 0.95 + flick);
+            ctx.bezierCurveTo(fx + r * 0.2, -r * 0.6 - flick, fx + r * 0.55, -r * 0.4, fx + r * 0.45, r * 0.1);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+
+            const core = ctx.createRadialGradient(fx, -r * 0.2, 1, fx, -r * 0.2, r * 0.3);
+            core.addColorStop(0, '#ffffff');
+            core.addColorStop(0.6, '#fef08a');
+            core.addColorStop(1, 'rgba(253,224,71,0)');
+            ctx.fillStyle = core;
+            ctx.beginPath();
+            ctx.ellipse(fx, -r * 0.2, r * 0.2, r * 0.35, 0, 0, TAU);
+            ctx.fill();
+        }
+
+        function drawLotus(plant, r, sway) {
+            // Lily pad
+            const pg = ctx.createRadialGradient(0, r * 0.5, r * 0.05, 0, r * 0.5, r * 0.75);
+            pg.addColorStop(0, '#4ade80');
+            pg.addColorStop(1, '#14532d');
+            ctx.fillStyle = pg;
+            ctx.beginPath();
+            ctx.ellipse(0, r * 0.5, r * 0.72, r * 0.2, 0, 0, TAU);
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(20,83,45,0.6)';
+            ctx.lineWidth = 1;
+            for (let i = 0; i < 6; i++) {
+                const a = (i / 6) * TAU;
+                ctx.beginPath();
+                ctx.moveTo(0, r * 0.5);
+                ctx.lineTo(Math.cos(a) * r * 0.7, r * 0.5 + Math.sin(a) * r * 0.18);
+                ctx.stroke();
+            }
+
+            const sx = sway * 0.2;
+            const cy = r * 0.2;
+            for (let layer = 0; layer < 2; layer++) {
+                const n = 5;
+                const spread = layer === 0 ? 0.5 : 0.32;
+                const len = layer === 0 ? r * 0.62 : r * 0.46;
+                for (let i = 0; i < n; i++) {
+                    const a = -Math.PI / 2 + (i - (n - 1) / 2) * spread;
+                    ctx.save();
+                    ctx.translate(sx, cy);
+                    ctx.rotate(a);
+                    const g = ctx.createLinearGradient(0, 0, len, 0);
+                    g.addColorStop(0, layer === 0 ? '#be185d' : '#db2777');
+                    g.addColorStop(0.6, '#f9a8d4');
+                    g.addColorStop(1, '#fce7f3');
+                    ctx.fillStyle = g;
+                    ctx.beginPath();
+                    ctx.moveTo(0, 0);
+                    ctx.bezierCurveTo(len * 0.2, -len * 0.45, len * 0.9, -len * 0.4, len, 0);
+                    ctx.bezierCurveTo(len * 0.9, len * 0.4, len * 0.2, len * 0.45, 0, 0);
+                    ctx.fill();
+                    ctx.strokeStyle = 'rgba(131,24,67,0.35)';
+                    ctx.lineWidth = 0.8;
+                    ctx.beginPath();
+                    ctx.moveTo(len * 0.1, 0);
+                    ctx.lineTo(len * 0.8, 0);
+                    ctx.stroke();
+                    ctx.restore();
+                }
+            }
+
+            // Seed head
+            const hg = ctx.createRadialGradient(sx - r * 0.04, cy - r * 0.04, 1, sx, cy, r * 0.14);
+            hg.addColorStop(0, '#fef9c3');
+            hg.addColorStop(1, '#a16207');
+            ctx.fillStyle = hg;
+            ctx.beginPath();
+            ctx.arc(sx, cy, r * 0.14, 0, TAU);
+            ctx.fill();
+            ctx.fillStyle = '#713f12';
+            [[-0.05, -0.04], [0.05, 0.02], [0, 0.06]].forEach(([dx, dy]) => {
+                ctx.beginPath();
+                ctx.arc(sx + dx * r, cy + dy * r, r * 0.02, 0, TAU);
+                ctx.fill();
+            });
+        }
+
+        function drawMushroom(plant, r, sway) {
+            const sx = sway * 0.2;
+
+            const sg = ctx.createLinearGradient(sx - r * 0.2, 0, sx + r * 0.2, 0);
+            sg.addColorStop(0, '#cbd5e1');
+            sg.addColorStop(0.5, '#f8fafc');
+            sg.addColorStop(1, '#94a3b8');
+            ctx.fillStyle = sg;
+            ctx.beginPath();
+            ctx.moveTo(sx - r * 0.16, -r * 0.1);
+            ctx.lineTo(sx - r * 0.2, r * 0.8);
+            ctx.lineTo(sx + r * 0.2, r * 0.8);
+            ctx.lineTo(sx + r * 0.16, -r * 0.1);
+            ctx.closePath();
+            ctx.fill();
+
+            // Gills
+            ctx.fillStyle = 'rgba(59,7,100,0.6)';
+            ctx.beginPath();
+            ctx.ellipse(sx, -r * 0.14, r * 0.6, r * 0.07, 0, 0, TAU);
+            ctx.fill();
+
+            // Cap
+            const cg = ctx.createRadialGradient(sx - r * 0.2, -r * 0.45, r * 0.05, sx, -r * 0.2, r * 0.65);
+            cg.addColorStop(0, '#f5d0fe');
+            cg.addColorStop(0.4, '#a855f7');
+            cg.addColorStop(1, '#581c87');
+            ctx.fillStyle = cg;
+            ctx.beginPath();
+            ctx.moveTo(sx - r * 0.62, -r * 0.15);
+            ctx.bezierCurveTo(sx - r * 0.62, -r * 0.85, sx + r * 0.62, -r * 0.85, sx + r * 0.62, -r * 0.15);
+            ctx.quadraticCurveTo(sx, -r * 0.05, sx - r * 0.62, -r * 0.15);
+            ctx.closePath();
+            ctx.fill();
+
+            // Spots
+            ctx.fillStyle = 'rgba(255,255,255,0.85)';
+            [[-0.3, -0.5, 0.11], [0.12, -0.6, 0.08], [0.38, -0.38, 0.07], [-0.02, -0.36, 0.06]].forEach(([dx, dy, s]) => {
+                ctx.beginPath();
+                ctx.arc(sx + dx * r, dy * r, s * r, 0, TAU);
+                ctx.fill();
+            });
+            specular(sx - r * 0.25, -r * 0.62, r * 0.1);
+        }
+
+        function drawTeslaTower(plant, r, sway) {
+            const charged = plant.actionTimer < 0.5;
+            const bx = sway * 0.2;
+
+            const tg = ctx.createLinearGradient(-r * 0.3, 0, r * 0.3, 0);
+            tg.addColorStop(0, '#0f172a');
+            tg.addColorStop(0.5, '#94a3b8');
+            tg.addColorStop(1, '#0f172a');
+            ctx.fillStyle = tg;
+            ctx.beginPath();
+            ctx.moveTo(-r * 0.3 + bx, r * 0.8);
+            ctx.lineTo(-r * 0.12 + bx, -r * 0.2);
+            ctx.lineTo(r * 0.12 + bx, -r * 0.2);
+            ctx.lineTo(r * 0.3 + bx, r * 0.8);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.strokeStyle = 'rgba(15,23,42,0.6)';
+            ctx.lineWidth = 1.2;
+            for (let i = 0; i < 4; i++) {
+                const y = -r * 0.1 + i * r * 0.22;
+                ctx.beginPath();
+                ctx.moveTo(-r * 0.2 + bx * 0.5, y);
+                ctx.lineTo(r * 0.2 + bx * 0.5, y + r * 0.12);
+                ctx.stroke();
+            }
+
+            ctx.save();
+            ctx.shadowColor = '#fde047';
+            ctx.shadowBlur = charged ? 22 : 10;
+            const og = ctx.createRadialGradient(bx - r * 0.1, -r * 0.45, 1, bx, -r * 0.38, r * 0.3);
+            og.addColorStop(0, '#fefce8');
+            og.addColorStop(0.4, '#facc15');
+            og.addColorStop(1, '#a16207');
+            ctx.fillStyle = og;
+            ctx.beginPath();
+            ctx.arc(bx, -r * 0.38, r * 0.3, 0, TAU);
+            ctx.fill();
+            ctx.restore();
+
+            if (charged) {
+                ctx.strokeStyle = '#fef08a';
+                ctx.lineWidth = 1.5;
+                for (let k = 0; k < 3; k++) {
+                    const a = globalClock * 6 + k * 2.1;
+                    ctx.beginPath();
+                    ctx.moveTo(bx + Math.cos(a) * r * 0.3, -r * 0.38 + Math.sin(a) * r * 0.3);
+                    ctx.lineTo(bx + Math.cos(a) * r * 0.5, -r * 0.38 + Math.sin(a) * r * 0.5);
+                    ctx.stroke();
+                }
+            }
+        }
+
+        function drawZombieLeg(r, swing, pants, shoe, hipX) {
+            ctx.save();
+            ctx.translate(hipX, r * 0.45);
+            ctx.rotate(swing * 0.35);
+            const pg = ctx.createLinearGradient(-r * 0.2, 0, r * 0.2, 0);
+            pg.addColorStop(0, pants[0]);
+            pg.addColorStop(0.5, pants[1]);
+            pg.addColorStop(1, pants[2]);
+            ctx.fillStyle = pg;
+            ctx.beginPath();
+            ctx.roundRect(-r * 0.16, 0, r * 0.32, r * 0.52, r * 0.08);
+            ctx.fill();
+            ctx.fillStyle = shoe;
+            ctx.beginPath();
+            ctx.ellipse(-r * 0.05, r * 0.52, r * 0.2, r * 0.09, 0, 0, TAU);
+            ctx.fill();
+            ctx.restore();
+        }
+
+        function drawZombieArm(r, shoulderX, shoulderY, swing, skin) {
+            const ex = shoulderX - r * 0.42;
+            const ey = shoulderY + r * 0.06 + swing;
+            const hx2 = ex - r * 0.34;
+            const hy2 = ey - r * 0.04 + swing * 0.5;
+
+            ctx.lineCap = 'round';
+            ctx.strokeStyle = skin[2];
+            ctx.lineWidth = r * 0.22;
+            ctx.beginPath();
+            ctx.moveTo(shoulderX, shoulderY);
+            ctx.lineTo(ex, ey);
+            ctx.lineTo(hx2, hy2);
+            ctx.stroke();
+
+            ctx.strokeStyle = skin[1];
+            ctx.lineWidth = r * 0.16;
+            ctx.beginPath();
+            ctx.moveTo(shoulderX, shoulderY);
+            ctx.lineTo(ex, ey);
+            ctx.lineTo(hx2, hy2);
+            ctx.stroke();
+
+            ctx.strokeStyle = skin[2];
+            ctx.lineWidth = r * 0.05;
+            for (let f = -1; f <= 1; f++) {
+                ctx.beginPath();
+                ctx.moveTo(hx2, hy2);
+                ctx.lineTo(hx2 - r * 0.2, hy2 + f * r * 0.07);
+                ctx.stroke();
+            }
+        }
+
+        function drawZombie(z, x, y) {
+            const r = Math.min(cellW, cellH) * 0.38 * z.scale;
+            const stride = Math.sin(z.stridePhase);
+            const bob = Math.abs(stride) * 3.5;
+            const chilled = z.chillTimer > 0;
+            const hit = z.flashTimer > 0;
+            const isTitan = z.kind === 'titan';
+            const isSprinter = z.kind === 'sprinter';
+
+            const skin = hit ? ['#ffffff', '#e2e8f0', '#94a3b8']
+                : chilled ? ['#e0f2fe', '#7dd3fc', '#0369a1']
+                : ['#d4e4c4', '#7d9b6a', '#3b5232'];
+            const shirt = hit ? ['#ffffff', '#e2e8f0', '#94a3b8']
+                : chilled ? ['#bae6fd', '#38bdf8', '#075985']
+                : isSprinter ? ['#b91c1c', '#7f1d1d', '#450a0a']
+                : ['#3f4f63', '#273447', '#111827'];
+            const pants = hit ? ['#ffffff', '#e2e8f0', '#94a3b8']
+                : chilled ? ['#7dd3fc', '#0ea5e9', '#0c4a6e']
+                : ['#1e293b', '#0f172a', '#020617'];
+            const metal = isTitan
+                ? (hit ? ['#ffffff', '#e2e8f0', '#94a3b8']
+                    : chilled ? ['#e0f2fe', '#7dd3fc', '#0369a1']
+                    : ['#c4b5fd', '#6d28d9', '#2e1065'])
+                : null;
+            const eyeColor = isTitan ? '#f43f5e' : isSprinter ? '#38bdf8' : '#ef4444';
+
+            const lean = isSprinter ? -0.14 : -0.05;
+            const armSwing = stride * r * 0.04;
+            const hx = -r * 0.05;
+            const hy = -r * 0.52;
+            const hr = r * 0.4;
+
+            ctx.save();
+            ctx.translate(x, y - bob);
+            softShadow(0, r * 0.98 + bob, r * 0.8, r * 0.22, 0.4);
+
+            // Far leg and arm (darker, for depth)
+            ctx.globalAlpha = 0.7;
+            drawZombieLeg(r, -stride, pants, '#0f172a', -r * 0.12);
+            ctx.globalAlpha = 1;
+
+            // Near leg
+            drawZombieLeg(r, stride, pants, '#111827', r * 0.12);
+
+            ctx.save();
+            ctx.rotate(lean);
+
+            // Far arm (darker)
+            ctx.globalAlpha = 0.7;
+            drawZombieArm(r, -r * 0.2, -r * 0.16, -armSwing, skin);
+            ctx.globalAlpha = 1;
+
+            // Torso
+            const tp = metal || shirt;
+            const tg = ctx.createLinearGradient(-r * 0.4, 0, r * 0.4, 0);
+            tg.addColorStop(0, tp[0]);
+            tg.addColorStop(0.5, tp[1]);
+            tg.addColorStop(1, tp[2]);
+            ctx.fillStyle = tg;
+            ctx.beginPath();
+            ctx.moveTo(-r * 0.36, -r * 0.2);
+            ctx.lineTo(r * 0.34, -r * 0.2);
+            ctx.lineTo(r * 0.3, r * 0.5);
+            for (let i = 0; i <= 6; i++) {
+                ctx.lineTo(r * 0.3 - i * (r * 0.6 / 6), r * 0.5 + (i % 2 ? r * 0.12 : 0));
+            }
+            ctx.closePath();
+            ctx.fill();
+
+            if (isTitan) {
+                const cg = ctx.createRadialGradient(0, r * 0.12, 1, 0, r * 0.12, r * 0.16);
+                cg.addColorStop(0, '#fecdd3');
+                cg.addColorStop(1, 'rgba(244,63,94,0)');
+                ctx.fillStyle = cg;
+                ctx.beginPath();
+                ctx.arc(0, r * 0.12, r * 0.16, 0, TAU);
+                ctx.fill();
+                ctx.fillStyle = 'rgba(15,10,40,0.5)';
+                ctx.fillRect(-r * 0.22, -r * 0.1, r * 0.44, r * 0.06);
+                ctx.fillStyle = '#cbd5e1';
+                [[-0.25, -0.1], [0.25, -0.1], [-0.25, 0.3], [0.25, 0.3]].forEach(([px, py]) => {
+                    ctx.beginPath();
+                    ctx.arc(px * r, py * r, r * 0.03, 0, TAU);
+                    ctx.fill();
+                });
+            } else {
+                // Blood stains and seam
+                ctx.fillStyle = 'rgba(127,29,29,0.55)';
+                ctx.beginPath();
+                ctx.ellipse(-r * 0.12, r * 0.1, r * 0.1, r * 0.07, 0.3, 0, TAU);
+                ctx.fill();
+                ctx.beginPath();
+                ctx.ellipse(r * 0.16, -r * 0.05, r * 0.07, r * 0.05, -0.2, 0, TAU);
+                ctx.fill();
+                ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(-r * 0.02, -r * 0.2);
+                ctx.lineTo(-r * 0.05, r * 0.5);
+                ctx.stroke();
+            }
+
+            // Near arm
+            drawZombieArm(r, -r * 0.3, -r * 0.18, armSwing, skin);
+
+            // Neck
+            ctx.fillStyle = skin[2];
+            ctx.beginPath();
+            ctx.roundRect(-r * 0.16, -r * 0.36, r * 0.26, r * 0.22, r * 0.08);
+            ctx.fill();
+
+            // Hair (back)
+            ctx.fillStyle = '#1c1917';
+            ctx.beginPath();
+            ctx.ellipse(hx + r * 0.08, hy - r * 0.04, hr * 1.02, hr * 0.98, 0, 0, TAU);
+            ctx.fill();
+
+            // Head
+            const hg = ctx.createRadialGradient(hx - hr * 0.35, hy - hr * 0.4, hr * 0.1, hx, hy, hr);
+            hg.addColorStop(0, skin[0]);
+            hg.addColorStop(0.5, skin[1]);
+            hg.addColorStop(1, skin[2]);
+            ctx.fillStyle = hg;
+            ctx.beginPath();
+            ctx.ellipse(hx, hy, hr * 0.92, hr, -0.05, 0, TAU);
+            ctx.fill();
+
+            if (isTitan) {
+                ctx.fillStyle = '#1e1b4b';
+                ctx.beginPath();
+                ctx.roundRect(hx - hr * 0.85, hy - hr * 0.22, hr * 1.7, hr * 0.36, hr * 0.12);
+                ctx.fill();
+                ctx.save();
+                ctx.shadowColor = '#f43f5e';
+                ctx.shadowBlur = 8;
+                ctx.strokeStyle = '#fb7185';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(hx - hr * 0.7, hy - hr * 0.04);
+                ctx.lineTo(hx + hr * 0.7, hy - hr * 0.04);
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            // Eyes: sockets, glowing irises, slit pupils
+            const eyeY = hy - hr * 0.12;
+            [hx - hr * 0.38, hx + hr * 0.08].forEach(ex => {
+                ctx.fillStyle = 'rgba(10,10,10,0.55)';
+                ctx.beginPath();
+                ctx.ellipse(ex, eyeY, hr * 0.27, hr * 0.2, 0, 0, TAU);
+                ctx.fill();
+                ctx.save();
+                ctx.shadowColor = eyeColor;
+                ctx.shadowBlur = 7;
+                ctx.fillStyle = eyeColor;
+                ctx.beginPath();
+                ctx.arc(ex - hr * 0.06, eyeY, hr * 0.1, 0, TAU);
+                ctx.fill();
+                ctx.restore();
+                ctx.fillStyle = '#0a0a0a';
+                ctx.beginPath();
+                ctx.ellipse(ex - hr * 0.06, eyeY, hr * 0.03, hr * 0.08, 0, 0, TAU);
+                ctx.fill();
+            });
+
+            // Nose
+            ctx.fillStyle = 'rgba(20,30,15,0.55)';
+            ctx.beginPath();
+            ctx.moveTo(hx - hr * 0.22, hy + hr * 0.05);
+            ctx.lineTo(hx - hr * 0.14, hy + hr * 0.22);
+            ctx.lineTo(hx - hr * 0.3, hy + hr * 0.22);
+            ctx.closePath();
+            ctx.fill();
+
+            // Open mouth with teeth
+            const mx = hx - hr * 0.12;
+            const my = hy + hr * 0.5;
+            ctx.fillStyle = '#3b0a0a';
+            ctx.beginPath();
+            ctx.ellipse(mx, my, hr * 0.36, hr * 0.14, 0, 0, TAU);
+            ctx.fill();
+            ctx.fillStyle = '#f5f5f4';
+            for (let t = -3; t <= 3; t++) {
+                ctx.fillRect(mx + t * hr * 0.1 - hr * 0.03, my - hr * 0.11, hr * 0.06, hr * 0.1);
+            }
+
+            // Wounds and veins
+            ctx.strokeStyle = 'rgba(69,10,10,0.7)';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(hx + hr * 0.45, hy - hr * 0.3);
+            ctx.lineTo(hx + hr * 0.25, hy + hr * 0.05);
+            ctx.stroke();
+            ctx.strokeStyle = 'rgba(30,64,175,0.3)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(hx - hr * 0.7, hy + hr * 0.2);
+            ctx.quadraticCurveTo(hx, hy + hr * 0.1, hx + hr * 0.6, hy + hr * 0.45);
+            ctx.stroke();
+
+            // Hair strands on top
+            ctx.strokeStyle = '#1c1917';
+            ctx.lineWidth = 2;
+            for (let k = 0; k < 4; k++) {
+                const sx0 = hx - hr * 0.6 + k * hr * 0.35;
+                ctx.beginPath();
+                ctx.moveTo(sx0, hy - hr * 0.85);
+                ctx.quadraticCurveTo(sx0 + hr * 0.1, hy - hr * 0.5, sx0 - hr * 0.05, hy - hr * 0.25);
+                ctx.stroke();
+            }
+
+            // Kind-specific gear
+            if (z.kind === 'cone') {
+                const cg2 = ctx.createLinearGradient(-r * 0.4, 0, r * 0.4, 0);
+                cg2.addColorStop(0, '#9a3412');
+                cg2.addColorStop(0.5, '#fb923c');
+                cg2.addColorStop(1, '#c2410c');
+                ctx.fillStyle = cg2;
+                ctx.beginPath();
+                ctx.moveTo(-r * 0.4, -r * 0.78);
+                ctx.lineTo(r * 0.4, -r * 0.78);
+                ctx.lineTo(0, -r * 1.35);
+                ctx.closePath();
+                ctx.fill();
+                ctx.fillStyle = '#f8fafc';
+                [0.3, 0.6].forEach(frac => {
+                    const yy = -r * 0.78 - r * 0.57 * frac;
+                    const w = r * 0.4 * (1 - frac);
+                    ctx.fillRect(-w, yy, 2 * w, r * 0.06);
+                });
+            } else if (z.kind === 'bucket') {
+                const bg = ctx.createLinearGradient(-r * 0.4, 0, r * 0.4, 0);
+                bg.addColorStop(0, '#334155');
+                bg.addColorStop(0.35, '#e2e8f0');
+                bg.addColorStop(0.7, '#64748b');
+                bg.addColorStop(1, '#334155');
+                ctx.fillStyle = bg;
+                ctx.beginPath();
+                ctx.moveTo(-r * 0.42, -r * 1.12);
+                ctx.lineTo(r * 0.42, -r * 1.12);
+                ctx.lineTo(r * 0.34, -r * 0.68);
+                ctx.lineTo(-r * 0.34, -r * 0.68);
+                ctx.closePath();
+                ctx.fill();
+                ctx.fillStyle = '#94a3b8';
+                ctx.fillRect(-r * 0.44, -r * 1.16, r * 0.88, r * 0.07);
+                ctx.strokeStyle = 'rgba(15,23,42,0.45)';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(-r * 0.2, -r * 1.0);
+                ctx.lineTo(-r * 0.15, -r * 0.8);
+                ctx.moveTo(r * 0.18, -r * 0.95);
+                ctx.lineTo(r * 0.22, -r * 0.8);
+                ctx.stroke();
+            } else if (z.kind === 'sprinter') {
+                ctx.fillStyle = '#facc15';
+                ctx.beginPath();
+                ctx.roundRect(hx - hr * 0.92, hy - hr * 0.62, hr * 1.84, hr * 0.2, 2);
+                ctx.fill();
+                ctx.beginPath();
+                ctx.moveTo(hx + hr * 0.8, hy - hr * 0.6);
+                ctx.quadraticCurveTo(hx + hr * 1.6, hy - hr * 0.7 + Math.sin(globalClock * 12) * hr * 0.1, hx + hr * 1.9, hy - hr * 0.4);
+                ctx.lineTo(hx + hr * 1.7, hy - hr * 0.28);
+                ctx.quadraticCurveTo(hx + hr * 1.3, hy - hr * 0.42, hx + hr * 0.8, hy - hr * 0.4);
+                ctx.closePath();
+                ctx.fill();
+            } else if (isTitan) {
+                [-r * 0.42, r * 0.42].forEach(px => {
+                    const pg = ctx.createRadialGradient(px - r * 0.05, -r * 0.3, 1, px, -r * 0.22, r * 0.2);
+                    pg.addColorStop(0, '#ede9fe');
+                    pg.addColorStop(0.5, '#7c3aed');
+                    pg.addColorStop(1, '#2e1065');
+                    ctx.fillStyle = pg;
+                    ctx.beginPath();
+                    ctx.arc(px, -r * 0.22, r * 0.2, 0, TAU);
+                    ctx.fill();
+                });
+            }
+
+            ctx.restore(); // lean
+
+            // Health bar
+            const barW = r * 1.15;
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+            ctx.fillRect(-barW / 2, -r * 1.44, barW, 5);
+            ctx.fillStyle = isTitan ? '#f43f5e' : '#ef4444';
+            ctx.fillRect(-barW / 2, -r * 1.44, barW * Math.max(0, z.hp / z.maxHp), 5);
+
+            ctx.restore();
+        }
+
+        function drawSunOrb(orb) {
+            const floatY = orb.y + Math.sin(orb.bobPhase) * 3.5;
+            ctx.save();
+            ctx.translate(orb.x, floatY);
+
+            const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, orb.radius * 1.65);
+            glow.addColorStop(0, 'rgba(254, 240, 138, 0.95)');
+            glow.addColorStop(0.55, 'rgba(250, 204, 21, 0.5)');
+            glow.addColorStop(1, 'rgba(250, 204, 21, 0)');
+            ctx.fillStyle = glow;
+            ctx.beginPath();
+            ctx.arc(0, 0, orb.radius * 1.65, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#facc15';
+            ctx.strokeStyle = '#fef9c3';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(0, 0, orb.radius * 0.78, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = '#78350f';
+            ctx.font = 'bold 10px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('+50', 0, 0.5);
+
+            ctx.restore();
+        }
+
+        // ==========================================
+        // 10. MAIN LOOP & EVENT HANDLERS
+        // ==========================================
+        function frameLoop(timestamp) {
+            try {
+                if (!lastFrameTime) lastFrameTime = timestamp;
+                const dt = Math.min(0.05, Math.max(0, (timestamp - lastFrameTime) / 1000));
+                lastFrameTime = timestamp;
+
+                if (canvas.width <= 0 || canvas.height <= 0) {
+                    resizeStage();
+                }
+
+                if (state === 'PLAYING') {
+                    updateSimulation(dt);
+                }
+                drawScene();
+            } catch (err) {
+                // Keep animation loop alive even if an unexpected frame error occurs
+            }
+            requestAnimationFrame(frameLoop);
+        }
+
+        canvas.addEventListener('mousemove', e => {
+            const pos = mapEventToCanvas(e);
+            pointerPos = pos;
+            const c = Math.floor((pos.x - gridLeft) / cellW);
+            const r = Math.floor((pos.y - gridTop) / cellH);
+            hoveredTile = (r >= 0 && r < ROWS && c >= 0 && c < COLS) ? { r, c } : null;
+        });
+
+        canvas.addEventListener('mouseleave', () => {
+            hoveredTile = null;
+            pointerPos = { x: -999, y: -999 };
+        });
+
+        canvas.addEventListener('mousedown', e => {
+            const pos = mapEventToCanvas(e);
+            pointerPos = pos;
+            handleCanvasTap(pos.x, pos.y);
+        });
+
+        canvas.addEventListener('touchstart', e => {
+            e.preventDefault();
+            const pos = mapEventToCanvas(e);
+            pointerPos = pos;
+            handleCanvasTap(pos.x, pos.y);
+        }, { passive: false });
+
+        btnShovel.addEventListener('click', () => chooseTool('shovel'));
+
+        btnFusionBook.addEventListener('click', () => {
+            sfx.unlock();
+            if (state === 'PLAYING') state = 'PAUSED';
+            fusionModal.classList.remove('hidden-modal');
+        });
+
+        document.getElementById('btn-close-fusion').addEventListener('click', () => {
+            fusionModal.classList.add('hidden-modal');
+            if (state === 'PAUSED' && pauseModal.classList.contains('hidden-modal')) {
+                state = 'PLAYING';
+            }
+        });
+
+        btnPause.addEventListener('click', () => {
+            if (state === 'PLAYING') {
+                state = 'PAUSED';
+                pauseModal.classList.remove('hidden-modal');
+            } else if (state === 'PAUSED') {
+                state = 'PLAYING';
+                pauseModal.classList.add('hidden-modal');
+            }
+        });
+
+        btnRestartTop.addEventListener('click', () => initLevel(currentLevel.id));
+        document.getElementById('btn-pause-restart').addEventListener('click', () => initLevel(currentLevel.id));
+
+        document.getElementById('btn-resume').addEventListener('click', () => {
+            pauseModal.classList.add('hidden-modal');
+            state = 'PLAYING';
+        });
+
+        btnSound.addEventListener('click', () => {
+            sfx.unlock();
+            const isMuted = sfx.toggleMute();
+            btnSound.textContent = isMuted ? '🔇' : '🔊';
+        });
+
+        btnDismissTip.addEventListener('click', () => {
+            tipDismissed = true;
+            orientationTip.classList.add('hidden');
+        });
+
+        function openLevelMenu() {
+            state = 'MENU';
+            renderMenuLevels();
+            pauseModal.classList.add('hidden-modal');
+            victoryModal.classList.add('hidden-modal');
+            defeatModal.classList.add('hidden-modal');
+            startModal.classList.remove('hidden-modal');
+        }
+
+        btnOpenLevels.addEventListener('click', openLevelMenu);
+        document.getElementById('btn-pause-levels').addEventListener('click', openLevelMenu);
+        document.getElementById('btn-vic-menu').addEventListener('click', openLevelMenu);
+        document.getElementById('btn-def-menu').addEventListener('click', openLevelMenu);
+
+        btnStartGame.addEventListener('click', () => initLevel(chosenLevelId));
+        document.getElementById('btn-retry-level').addEventListener('click', () => initLevel(currentLevel.id));
+
+        document.getElementById('btn-reset-save').addEventListener('click', () => {
+            profile = {
+                maxLevelUnlocked: 1,
+                unlockedPlants: ['sun', 'plasma', 'shield', 'cryo'],
+                cryoFusionUnlocked: false
+            };
+            chosenLevelId = 1;
+            writeSave();
+            renderMenuLevels();
+        });
+
+        // Boot initialization with safe fallbacks
+        function bootGame() {
+            loadSave();
+            chosenLevelId = profile.maxLevelUnlocked;
+            renderMenuLevels();
+            resetGardenEntities();
+            syncOrientationLayout();
+            drawScene();
+            requestAnimationFrame(frameLoop);
+        }
+
+        if (document.readyState === 'complete' || document.readyState === 'interactive') {
+            bootGame();
+        } else {
+            window.addEventListener('DOMContentLoaded', bootGame);
+            window.addEventListener('load', syncOrientationLayout);
+        }
+    </script>
+</body>
+</html>
